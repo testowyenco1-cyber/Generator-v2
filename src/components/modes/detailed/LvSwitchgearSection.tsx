@@ -9,7 +9,12 @@ import { ConstantLists } from '../../../domain/constants';
 import { LvPole, LvSwitchgearSpec, StationItem } from '../../../domain/types';
 import { makeId } from '../../../domain/migration';
 import EditableSelect from '../../common/EditableSelect';
-import { formatOutgoingLvPoleCount, getLvOutgoingPoleCount } from '../../../domain/switchgearCounts';
+import {
+  DEFAULT_LV_OUTGOING_FIELD_TYPE,
+  formatOutgoingLvPoleCount,
+  getLvOutgoingFieldType,
+  getLvOutgoingPoleCount,
+} from '../../../domain/switchgearCounts';
 
 interface LvSwitchgearSectionProps {
   station: StationItem;
@@ -36,8 +41,13 @@ export default function LvSwitchgearSection({
   };
 
   const updatePole = (poleId: string, patch: Partial<LvPole>) => {
+    const currentPole = nn.pola.find((pole) => pole.id === poleId);
+    const isOutgoingPole = /odpływ|odplyw/i.test(currentPole?.nazwa || '');
     updateNn({
       pola: nn.pola.map((p) => (p.id === poleId ? { ...p, ...patch } : p)),
+      ...(isOutgoingPole && typeof patch.parametry === 'string'
+        ? { typ_pola_odplywowego: patch.parametry }
+        : {}),
     });
   };
 
@@ -48,7 +58,7 @@ export default function LvSwitchgearSection({
         {
           id: makeId('nn-pole'),
           nazwa: 'Pola odpływowe',
-          parametry: 'ARS3 Smart pro 630A',
+          parametry: getLvOutgoingFieldType(nn) || DEFAULT_LV_OUTGOING_FIELD_TYPE,
           ilosc: '1',
         },
       ],
