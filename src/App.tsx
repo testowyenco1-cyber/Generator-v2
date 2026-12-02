@@ -1,0 +1,753 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  Eye,
+  FileText,
+  FileSpreadsheet,
+  PanelRightClose,
+  PanelRightOpen,
+  Printer,
+  Save,
+  SlidersHorizontal,
+} from 'lucide-react';
+import { ConstantLists, DEFAULT_CONSTANT_LISTS } from './domain/constants';
+import {
+  generateDocumentBlocksFromOffer,
+  refreshBlockFromUpstream,
+  syncDocumentWithOffer,
+} from './domain/documentGenerator';
+import { createDefaultUnifiedOffer, makeId, migrateLegacyOffer } from './domain/migration';
+import { getHighestOfferNumber, generateNextOfferNumber } from './domain/numbering';
+import { StationTemplateType, UnifiedOffer, WorkMode } from './domain/types';
+import { validateOfferForExport } from './domain/validation';
+import {
+  deleteOffer as apiDeleteOffer,
+  deleteTemplate as apiDeleteTemplate,
+  enhanceTextWithAI,
+  fetchConstants,
+  fetchOffers,
+  fetchTemplates,
+  saveConstants,
+  saveOffer as apiSaveOffer,
+  saveTemplate,
+} from './services/api';
+import { exportOfferToDocx } from './exporters/docxExporter';
+import { buildOfferPdf, exportOfferToPdf } from './exporters/pdfExporter';
+import { DialogProvider, useDialog } from './components/ui/DialogProvider';
+import OffersSidebar from './components/sidebar/OffersSidebar';
+import TableModeEditor from './components/modes/TableModeEditor';
+import DetailedModeEditor from './components/modes/DetailedModeEditor';
+import LiveDocumentEditor from './components/modes/LiveDocumentEditor';
+import A4PaginatorView from './components/document/A4PaginatorView';
+import ConstantDataEditor from './components/ConstantDataEditor';
+import ValidationExportModal from './components/ValidationExportModal';
+import PdfPreviewModal from './components/PdfPreviewModal';
+
+function AppWorkspace() {
+  const [offers, setOffers] = useState<UnifiedOffer[]>([]);
+  const [selectedOfferId, setSelectedOfferId] = useState<string>('');
+  const [activeStationId, setActiveStationId] = useState<string>('');
+  const [workMode, setWorkMode] = useState<WorkMode>('table');
+  const [constants, setConstants] = useState<ConstantLists>(DEFAULT_CONSTANT_LISTS);
+  const [templates, setTemplates] = useState<Record<string, UnifiedOffer>>({});
+  const [conflictedBlockIds, setConflictedBlockIds] = useState<string[]>([]);
+  const [dirtyOfferIds, setDirtyOfferIds] = useState<Set<string>>(new Set());
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [showDictionaries, setShowDictionaries] = useState(false);
+  const [showValidationModal, setShowValidationModal] = useState(false);
+  const [generatingPdf, setGeneratingPdf] = useState(false);
+  const [pdfPreviewState, setPdfPreviewState] = useState<{
+    blob: Blob;
+    filename: string;
+    pageCount: number;
+  } | null>(null);
+  const [showSidePreviewByMode, setShowSidePreviewByMode] = useState<{
+    table: boolean;
+    detailed: boolean;
+  }>({
+    table: false,
+    detailed: true,
+  });
+  const [previewScale, setPreviewScale] = useState<number | 'auto'>('auto');
+
+  const showSidePreview =
+    workMode === 'table'
+      ? showSidePreviewByMode.table
+      : workMode === 'detailed'
+      ? showSidePreviewByMode.detailed
+      : false;
+
+  const { prompt, toast } = useDialog();
+
+  useEffect(() => {
+    let active = true;
+    async function loadAll() {
+      setLoading(true);
+      try {
+        const [loadedOffers, loadedConstants, loadedTemplates] = await Promise.all([
+          fetchOffers(),
+          fetchConstants(),
+          fetchTemplates(),
+        ]);
+
+        if (!active) return;
+        setConstants(loadedConstants);
+        setTemplates(loadedTemplates);
+
+        if (loadedOffers.length > 0) {
+          setOffers(loadedOffers);
+          setSelectedOfferId(loadedOffers[0].id);
+          setActiveStationId(loadedOffers[0].stations[0]?.id || '');
+        } else {
+          const starter = syncDocumentWithOffer(createDefaultUnifiedOffer('stacja_nz')).offer;
+          setOffers([starter]);
+          setSelectedOfferId(starter.id);
+          setActiveStationId(starter.stations[0]?.id || '');
+        }
+      } catch (err: any) {
+        if (!active) return;
+        toast(err?.message || 'Nie udało się pobrać danych z serwera.', 'error');
+        const fallback = syncDocumentWithOffer(createDefaultUnifiedOffer('stacja_nz')).offer;
+        setOffers([fallback]);
+        setSelectedOfferId(fallback.id);
+        setActiveStationId(fallback.stations[0]?.id || '');
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    loadAll();
+    return () => {
+      active = false;
+    };
+  }, [toast]);
+
+  const activeOffer = useMemo(
+    () => offers.find((o) => o.id === selectedOfferId) || offers[0] || null,
+    [offers, selectedOfferId]
+  );
+
+  const updateOfferInList = useCallback((updated: UnifiedOffer, markDirty = true) => {
+    setOffers((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+    if (markDirty) {
+      setDirtyOfferIds((prev) => new Set(prev).add(updated.id));
+    }
+  }, []);
+
+  /**
+   * Used by Mode 1 (Table) and Mode 2 (Detailed):
+   * Automatically synchronizes untouched blocks in documentState while preserving
+   * manually edited blocks and collecting any upstream conflicts.
+   */
+  const handleStructuredOfferChange = useCallback(
+    (nextOffer: UnifiedOffer) => {
+      const syncResult = syncDocumentWithOffer(nextOffer);
+      setConflictedBlockIds(syncResult.conflictedBlockIds);
+      updateOfferInList(syncResult.offer, true);
+    },
+    [updateOfferInList]
+  );
+
+  /**
+   * Used by Mode 3 (Live Document Editor):
+   * Updates documentState directly without overwriting manual block edits.
+   */
+  const handleDocumentOnlyChange = useCallback(
+    (nextOffer: UnifiedOffer) => {
+      updateOfferInList(nextOffer, true);
+    },
+    [updateOfferInList]
+  );
+
+  const handleSelectOffer = (id: string) => {
+    setSelectedOfferId(id);
+    const found = offers.find((o) => o.id === id);
+    setActiveStationId(found?.stations[0]?.id || '');
+    setConflictedBlockIds([]);
+  };
+
+  const handleCreateOffer = (type: StationTemplateType, templateKey?: string) => {
+    const highest = getHighestOfferNumber(offers);
+    const tpl = templateKey ? templates[templateKey] : null;
+    const rawNew = createDefaultUnifiedOffer(type, highest, tpl);
+    const synced = syncDocumentWithOffer(rawNew).offer;
+    setOffers((prev) => [synced, ...prev]);
+    setSelectedOfferId(synced.id);
+    setActiveStationId(synced.stations[0]?.id || '');
+    setConflictedBlockIds([]);
+    setDirtyOfferIds((prev) => new Set(prev).add(synced.id));
+    toast(`Utworzono nową ofertę ${synced.numer_oferty}.`, 'success');
+  };
+
+  const handleDuplicateOffer = (source: UnifiedOffer) => {
+    const highest = getHighestOfferNumber(offers);
+    const cloned: UnifiedOffer = JSON.parse(JSON.stringify(source));
+    cloned.id = makeId('enco');
+    cloned.numer_oferty = generateNextOfferNumber(highest);
+    cloned.data_oferty = new Date().toLocaleDateString('pl-PL');
+    cloned.stations = (cloned.stations || []).map((st, i) => ({
+      ...st,
+      id: makeId(`st-${i + 1}`),
+    }));
+    const synced = syncDocumentWithOffer({
+      ...cloned,
+      documentState: { blocks: [] },
+    }).offer;
+    setOffers((prev) => [synced, ...prev]);
+    setSelectedOfferId(synced.id);
+    setActiveStationId(synced.stations[0]?.id || '');
+    setDirtyOfferIds((prev) => new Set(prev).add(synced.id));
+    toast(`Powielono ofertę jako ${synced.numer_oferty}.`, 'success');
+  };
+
+  const handleDeleteOffer = async (target: UnifiedOffer) => {
+    try {
+      await apiDeleteOffer(target.id).catch(() => {
+        // Might be unsaved client-only offer
+      });
+      const remaining = offers.filter((o) => o.id !== target.id);
+      if (remaining.length === 0) {
+        const fresh = syncDocumentWithOffer(createDefaultUnifiedOffer('stacja_nz')).offer;
+        setOffers([fresh]);
+        setSelectedOfferId(fresh.id);
+        setActiveStationId(fresh.stations[0]?.id || '');
+      } else {
+        setOffers(remaining);
+        if (selectedOfferId === target.id) {
+          setSelectedOfferId(remaining[0].id);
+          setActiveStationId(remaining[0].stations[0]?.id || '');
+        }
+      }
+      toast(`Usunięto ofertę ${target.numer_oferty}.`, 'info');
+    } catch (err: any) {
+      toast(err?.message || 'Nie udało się usunąć oferty.', 'error');
+    }
+  };
+
+  const handleSaveOffer = async () => {
+    if (!activeOffer) return;
+    setSaving(true);
+    try {
+      const saved = await apiSaveOffer(activeOffer);
+      updateOfferInList(saved, false);
+      setDirtyOfferIds((prev) => {
+        const next = new Set(prev);
+        next.delete(saved.id);
+        return next;
+      });
+      toast(`Zapisano ofertę ${saved.numer_oferty}.`, 'success');
+    } catch (err: any) {
+      toast(err?.message || 'Błąd podczas zapisu oferty.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleImportOffers = async (rawList: any[]) => {
+    try {
+      const migrated = rawList.map((item) => {
+        const u = migrateLegacyOffer(item);
+        u.id = makeId('enco');
+        return u.documentState.blocks.length === 0 ? syncDocumentWithOffer(u).offer : u;
+      });
+      for (const item of migrated) {
+        await apiSaveOffer(item);
+      }
+      setOffers((prev) => [...migrated, ...prev]);
+      if (migrated[0]) {
+        setSelectedOfferId(migrated[0].id);
+        setActiveStationId(migrated[0].stations[0]?.id || '');
+      }
+      toast(`Zaimportowano ${migrated.length} ofert(y).`, 'success');
+    } catch (err: any) {
+      toast(err?.message || 'Błąd podczas importu ofert.', 'error');
+    }
+  };
+
+  const handleAddConstant = async (listKey: keyof ConstantLists, val: string) => {
+    const clean = val.trim();
+    if (!clean) return;
+    const existing = constants[listKey] || [];
+    if (existing.includes(clean)) return;
+    const next: ConstantLists = {
+      ...constants,
+      [listKey]: [...existing, clean],
+    };
+    setConstants(next);
+    try {
+      await saveConstants(next);
+    } catch (err: any) {
+      toast(err?.message || 'Nie udało się zapisać słownika na serwerze.', 'error');
+    }
+  };
+
+  const handleSaveConstants = async (next: ConstantLists) => {
+    const saved = await saveConstants(next);
+    setConstants(saved);
+  };
+
+  const handleSaveAsTemplate = async () => {
+    if (!activeOffer) return;
+    const name = await prompt({
+      title: 'Zapisz jako szablon ENCO',
+      message: 'Podaj nazwę szablonu (np. "Stacja BEK 4-polowa z RTU").',
+      defaultValue: `${activeOffer.stations[0]?.budynek?.typ_budynku || 'Stacja'} — Szablon`,
+      confirmLabel: 'Zapisz szablon',
+    });
+    if (!name) return;
+    try {
+      const updatedTemplates = await saveTemplate(name, activeOffer);
+      setTemplates(updatedTemplates);
+      toast(`Zapisano szablon "${name}" na serwerze.`, 'success');
+    } catch (err: any) {
+      toast(err?.message || 'Nie udało się zapisać szablonu.', 'error');
+    }
+  };
+
+  const handleDeleteTemplate = async (key: string) => {
+    try {
+      const next = await apiDeleteTemplate(key);
+      setTemplates(next);
+      toast(`Usunięto szablon "${key}".`, 'info');
+    } catch (err: any) {
+      toast(err?.message || 'Nie udało się usunąć szablonu.', 'error');
+    }
+  };
+
+  const handleAiEnhance = async (
+    text: string,
+    context: string,
+    apply: (val: string) => void
+  ) => {
+    try {
+      toast('Redagowanie tekstu przez AI...', 'info');
+      const enhanced = await enhanceTextWithAI(text, context);
+      apply(enhanced);
+      toast('Zaktualizowano treść techniczną.', 'success');
+    } catch (err: any) {
+      toast(err?.message || 'Błąd usługi AI.', 'error');
+    }
+  };
+
+  const handleRefreshBlock = (blockId: string) => {
+    if (!activeOffer) return;
+    const refreshed = refreshBlockFromUpstream(activeOffer, blockId);
+    setConflictedBlockIds((prev) => prev.filter((id) => id !== blockId));
+    updateOfferInList(refreshed, true);
+  };
+
+  const handleResetAllBlocks = () => {
+    if (!activeOffer) return;
+    const freshBlocks = generateDocumentBlocksFromOffer(activeOffer);
+    setConflictedBlockIds([]);
+    updateOfferInList(
+      {
+        ...activeOffer,
+        documentState: { blocks: freshBlocks },
+      },
+      true
+    );
+  };
+
+  const closePdfPreview = () => {
+    setPdfPreviewState(null);
+  };
+
+  const triggerBlobDownload = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!activeOffer) return;
+    if (pdfPreviewState) {
+      triggerBlobDownload(pdfPreviewState.blob, pdfPreviewState.filename);
+      toast(
+        `Pobrano wygenerowany PDF (${pdfPreviewState.pageCount} str.): ${pdfPreviewState.filename}`,
+        'success'
+      );
+      return;
+    }
+    setGeneratingPdf(true);
+    try {
+      const res = await exportOfferToPdf(activeOffer);
+      setShowValidationModal(false);
+      toast(`Wygenerowano i pobrano PDF (${res.pageCount} str.): ${res.filename}`, 'success');
+    } catch (err: any) {
+      toast(err?.message || 'Nie udało się wygenerować pliku PDF.', 'error');
+    } finally {
+      setGeneratingPdf(false);
+    }
+  };
+
+  const handleOpenPdfPreview = async () => {
+    if (!activeOffer) return;
+    setGeneratingPdf(true);
+    try {
+      const res = await buildOfferPdf(activeOffer);
+      setShowValidationModal(false);
+      setPdfPreviewState({
+        blob: res.blob,
+        filename: res.filename,
+        pageCount: res.pageCount,
+      });
+    } catch (err: any) {
+      toast(err?.message || 'Nie udało się wygenerować podglądu PDF.', 'error');
+    } finally {
+      setGeneratingPdf(false);
+    }
+  };
+
+  const handlePrintPdf = () => {
+    closePdfPreview();
+    setShowValidationModal(false);
+    setTimeout(() => {
+      window.print();
+    }, 100);
+  };
+
+  const handleExportDocx = async () => {
+    if (!activeOffer) return;
+    setShowValidationModal(false);
+    try {
+      await exportOfferToDocx(activeOffer);
+      toast('Wygenerowano i pobrano dokument DOCX.', 'success');
+    } catch (err: any) {
+      toast(err?.message || 'Nie udało się wygenerować pliku DOCX.', 'error');
+    }
+  };
+
+  const validationReport = useMemo(
+    () => (activeOffer ? validateOfferForExport(activeOffer) : null),
+    [activeOffer]
+  );
+
+  const isDirty = activeOffer ? dirtyOfferIds.has(activeOffer.id) : false;
+
+  if (loading && !activeOffer) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-slate-50 text-sm text-slate-600">
+        Ładowanie Generatora Ofert ENCO...
+      </div>
+    );
+  }
+
+  return (
+    <div id="app-shell-root" className="flex h-screen flex-col overflow-hidden bg-slate-100">
+      {/* Top Bar Contract: Clean 3-zone header */}
+      <header className="no-print flex h-14 shrink-0 items-center justify-between gap-8 border-b border-slate-200 bg-white px-5">
+        <div className="font-heading text-base font-extrabold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
+          Generator Ofert <span className="text-[#004a99]">ENCO</span>
+        </div>
+
+        {activeOffer && (
+          <div className="hidden md:flex items-center gap-2 text-xs text-slate-500 min-w-0">
+            <span className="font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+              {activeOffer.numer_oferty}
+            </span>
+            <span aria-hidden="true">/</span>
+            <span className="truncate max-w-[260px]">{activeOffer.klient_nazwa || 'Nowy klient'}</span>
+            {isDirty && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-semibold text-amber-700 whitespace-nowrap">Niezapisane zmiany</span>
+              </>
+            )}
+          </div>
+        )}
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={saving || !activeOffer}
+            onClick={handleSaveOffer}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
+          >
+            <Save className="h-3.5 w-3.5 text-[#004a99]" />
+            <span>{saving ? 'Zapisywanie...' : 'Zapisz ofertę'}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!activeOffer}
+            onClick={handleExportDocx}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap"
+          >
+            <FileText className="h-3.5 w-3.5 text-slate-600" />
+            <span>Eksport DOCX</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!activeOffer}
+            onClick={() => setShowValidationModal(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#004a99] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#003773] whitespace-nowrap"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            <span>Generuj PDF</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Main Split Body */}
+      <div className="print-flow-reset flex flex-1 overflow-hidden">
+        <OffersSidebar
+          offers={offers}
+          selectedOfferId={activeOffer?.id || ''}
+          templates={templates}
+          onSelectOffer={handleSelectOffer}
+          onCreateOffer={handleCreateOffer}
+          onDuplicateOffer={handleDuplicateOffer}
+          onDeleteOffer={handleDeleteOffer}
+          onImportOffers={handleImportOffers}
+          onOpenDictionaries={() => setShowDictionaries(true)}
+          onDeleteTemplate={handleDeleteTemplate}
+        />
+
+        {/* Workspace Canvas */}
+        <main className="print-flow-reset flex flex-1 flex-col overflow-hidden">
+          {/* Workspace Toolbar: 3 Working Modes + Validation Indicator + Side Preview Toggle */}
+          <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-2.5">
+            <div
+              className="inline-flex items-center gap-1 rounded-lg bg-slate-100 p-1"
+              role="tablist"
+              aria-label="Tryby pracy z ofertą"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={workMode === 'table'}
+                onClick={() => setWorkMode('table')}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  workMode === 'table'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5 text-[#004a99]" />
+                <span>Tryb 1: Tabela</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={workMode === 'detailed'}
+                onClick={() => setWorkMode('detailed')}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  workMode === 'detailed'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5 text-[#004a99]" />
+                <span>Tryb 2: Konfigurator</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={workMode === 'document'}
+                onClick={() => setWorkMode('document')}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  workMode === 'document'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Eye className="h-3.5 w-3.5 text-[#004a99]" />
+                <span>Tryb 3: Dokument na żywo</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-3">
+              {validationReport && (
+                <button
+                  type="button"
+                  onClick={() => setShowValidationModal(true)}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900"
+                >
+                  <CheckCircle2
+                    className={`h-3.5 w-3.5 ${
+                      validationReport.overall === 'ok'
+                        ? 'text-emerald-600'
+                        : validationReport.overall === 'warning'
+                        ? 'text-amber-600'
+                        : 'text-rose-600'
+                    }`}
+                  />
+                  <span>
+                    {validationReport.errorCount > 0
+                      ? `Braki wymagane: ${validationReport.errorCount}`
+                      : validationReport.warningCount > 0
+                      ? `Uwagi: ${validationReport.warningCount}`
+                      : 'Oferta kompletna'}
+                  </span>
+                </button>
+              )}
+
+              {workMode !== 'document' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setShowSidePreviewByMode((prev) => ({
+                      ...prev,
+                      [workMode]: !prev[workMode as 'table' | 'detailed'],
+                    }))
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  {showSidePreview ? (
+                    <>
+                      <PanelRightClose className="h-3.5 w-3.5" />
+                      <span>Ukryj podgląd A4</span>
+                    </>
+                  ) : (
+                    <>
+                      <PanelRightOpen className="h-3.5 w-3.5" />
+                      <span>Pokaż podgląd A4</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Content Split: Editor + Optional Live A4 Preview */}
+          {activeOffer && (
+            <div className="print-flow-reset flex flex-1 overflow-hidden">
+              {workMode === 'document' ? (
+                <div className="print-flow-reset flex-1 overflow-y-auto px-6 pb-6 pt-0">
+                  <LiveDocumentEditor
+                    offer={activeOffer}
+                    conflictedBlockIds={conflictedBlockIds}
+                    onChangeOffer={handleDocumentOnlyChange}
+                    onRefreshBlock={handleRefreshBlock}
+                    onResetAllToAuto={handleResetAllBlocks}
+                  />
+                </div>
+              ) : (
+                <>
+                  {/* Left: Mode 1 or Mode 2 Editor */}
+                  <div className="no-print flex-1 overflow-y-auto p-5 min-w-0">
+                    {workMode === 'table' ? (
+                      <TableModeEditor
+                        offer={activeOffer}
+                        constants={constants}
+                        onChangeOffer={handleStructuredOfferChange}
+                        onOpenDetailedStation={(stationId) => {
+                          setActiveStationId(stationId);
+                          setWorkMode('detailed');
+                        }}
+                      />
+                    ) : (
+                      <DetailedModeEditor
+                        offer={activeOffer}
+                        activeStationId={activeStationId}
+                        onSelectStation={setActiveStationId}
+                        constants={constants}
+                        onAddConstant={handleAddConstant}
+                        onChangeOffer={handleStructuredOfferChange}
+                        onSaveAsTemplate={handleSaveAsTemplate}
+                        onAiEnhance={handleAiEnhance}
+                      />
+                    )}
+                  </div>
+
+                  {/* Right: Real-time A4 Preview (also serves as print target when printing from Modes 1/2) */}
+                  <div
+                    className={`${
+                      showSidePreview
+                        ? 'hidden md:flex md:w-[350px] lg:w-[420px] xl:w-[500px] 2xl:w-[580px] shrink-0 flex-col border-l border-slate-200 bg-slate-200/60 print:block print:w-auto print:border-0 print:bg-white'
+                        : 'pointer-events-none fixed -left-[9999px] top-0 w-[210mm] opacity-0 print:static print:left-0 print:w-auto print:opacity-100 print:pointer-events-auto print:block'
+                    }`}
+                  >
+                    <div className="no-print flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2 text-xs">
+                      <span className="font-semibold text-slate-700">
+                        Podgląd A4 na żywo
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <label htmlFor="preview-zoom" className="text-slate-500">
+                          Skala:
+                        </label>
+                        <select
+                          id="preview-zoom"
+                          value={String(previewScale)}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setPreviewScale(val === 'auto' ? 'auto' : Number(val));
+                          }}
+                          className="rounded border border-slate-200 bg-white px-2 py-0.5 font-mono text-xs tabular-nums"
+                        >
+                          <option value="auto">Dopasuj</option>
+                          <option value="0.55">55%</option>
+                          <option value="0.62">62%</option>
+                          <option value="0.75">75%</option>
+                          <option value="0.85">85%</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="flex-1 overflow-y-auto overflow-x-auto p-3 print:overflow-visible print:p-0">
+                      <A4PaginatorView offer={activeOffer} scale={previewScale} />
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* Dictionary Modal */}
+      {showDictionaries && (
+        <ConstantDataEditor
+          constants={constants}
+          onSaveConstants={handleSaveConstants}
+          onClose={() => setShowDictionaries(false)}
+        />
+      )}
+
+      {/* Validation & Export Modal */}
+      {showValidationModal && validationReport && (
+        <ValidationExportModal
+          report={validationReport}
+          generatingPdf={generatingPdf}
+          onClose={() => setShowValidationModal(false)}
+          onConfirmDownloadPdf={handleDownloadPdf}
+          onConfirmPreviewPdf={handleOpenPdfPreview}
+          onConfirmExportDocx={handleExportDocx}
+        />
+      )}
+
+      {/* In-App Vector PDF Viewer Modal */}
+      {pdfPreviewState && activeOffer && (
+        <PdfPreviewModal
+          offer={activeOffer}
+          filename={pdfPreviewState.filename}
+          pageCount={pdfPreviewState.pageCount}
+          sizeBytes={pdfPreviewState.blob.size}
+          onClose={closePdfPreview}
+          onDownload={handleDownloadPdf}
+          onSystemPrint={handlePrintPdf}
+        />
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <DialogProvider>
+      <AppWorkspace />
+    </DialogProvider>
+  );
+}

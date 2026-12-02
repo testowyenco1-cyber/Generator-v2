@@ -1,0 +1,347 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+export type WorkMode = 'table' | 'detailed' | 'document';
+
+export type StationTemplateType = 'stacja_nz' | 'stacja_bek' | 'komponenty' | string;
+
+export interface BuildingSpec {
+  typ_budynku: 'NZ' | 'BEK' | 'ZKSN' | 'OBUDOWA' | 'komponenty' | string;
+  wymiary_dlugosc: string;
+  wymiary_szerokosc: string;
+  wymiary_wysokosc: string;
+  wymiary_wysokosc_typ: 'zewnetrzna' | 'wewnetrzna';
+  przepusty_nn: string;
+  przepusty_nn_typ: string;
+  przepusty_sn: string;
+  przepusty_sn_typ: string;
+  przepusty_uziemienie: string;
+  przepusty_uziemienie_typ: string;
+  powloka_antygraffiti: boolean;
+  kolor_obudowa: string;
+  kolor_slusarka: string;
+  kolor_dach: string;
+  kolor_drzwi_kraty: string;
+  drzwi_typ_ilosc: string;
+  drzwi_rozmiary: string;
+  drzwi_ei: string;
+  kraty_typ_ilosc: string;
+  wentylatory_nawiew: string;
+  wentylatory_wywiew: string;
+  konstrukcja_budynku: string;
+  sciany_rei120_ilosc: string;
+  sciany_rei_klasa: string;
+  dach_rei120: boolean;
+  dach_rei_klasa: string;
+  typ_dachu: string;
+  dodatkowe_punkty: string[];
+}
+
+export interface MvPole {
+  id: string;
+  nazwa: string;
+  ilosc: string;
+  wyposazenie: string;
+}
+
+export interface MvSwitchgearSpec {
+  typ: string;
+  typ_custom_opis: string;
+  izolacja: string;
+  ilosc_pol: string;
+  pol_liniowe: string;
+  pol_transformatorowe: string;
+  pol_niestandardowe: string;
+  parametry: string;
+  pola: MvPole[];
+  dodatkowe_wyposazenie: string[];
+}
+
+export interface LvPole {
+  id: string;
+  nazwa: string;
+  parametry: string;
+  ilosc: string;
+}
+
+export interface CustomLvPoint {
+  id: string;
+  etykieta: string;
+  wartosc: string;
+}
+
+export interface LvSwitchgearSpec {
+  ilosc_pol: string;
+  rozlacznik_zasilajacy: '1250A' | '1600A' | 'Inny' | string;
+  rozlacznik_niestandardowy_opis: string;
+  przydzial_630a: string;
+  przydzial_400a: string;
+  technologia_smart: boolean;
+  custom_punkty: CustomLvPoint[];
+  pola: LvPole[];
+}
+
+export interface TelemechanicsSpec {
+  wlaczone: boolean;
+  sterownik: string;
+  sensory: string;
+}
+
+export interface CableConnectionsSpec {
+  most_sn: string;
+  most_nn: string;
+  inne: string;
+}
+
+export interface ChecklistSection {
+  selected: string[];
+  custom: string;
+}
+
+export interface PricingSpec {
+  cena_netto: string;
+  cena_brutto: string;
+  waluta: string;
+  etykieta_ceny?: string;
+  opis_ceny?: string;
+}
+
+export interface StationItem {
+  id: string;
+  post_temat: string;
+  offer_type: StationTemplateType;
+  budynek: BuildingSpec;
+  rozdzielnica_sn: MvSwitchgearSpec;
+  rozdzielnica_nn: LvSwitchgearSpec;
+  telemechanika: TelemechanicsSpec;
+  polaczenia_kablowe: CableConnectionsSpec;
+  dodatkowe_elementy: ChecklistSection;
+  dostawa_nie_obejmuje: ChecklistSection;
+  cena: PricingSpec;
+
+  // Section omission flags
+  pomin_budynek_stacji: boolean;
+  pomin_rozdzielnice_SN: boolean;
+  pomin_rozdzielnice_NN: boolean;
+  pomin_telemechanike: boolean;
+  pomin_polaczenia_kablowe: boolean;
+  pomin_tablice_licznikowa: boolean;
+
+  // Optional station-specific titles/overrides
+  naglowek_stacji_tekst?: string;
+  tablica_licznikowa_tytul?: string;
+  tablica_licznikowa_tekst?: string;
+}
+
+// --- Live Document Block Model ---
+
+export type DocumentBlockKind =
+  | 'cover'
+  | 'station_banner'
+  | 'heading'
+  | 'paragraph'
+  | 'bullet_list'
+  | 'table'
+  | 'price_box'
+  | 'totals_box'
+  | 'commercial_terms'
+  | 'authorization'
+  | 'image'
+  | 'page_break';
+
+export interface DocumentBulletItem {
+  id: string;
+  label?: string;
+  text: string;
+  level?: 0 | 1;
+  accent?: 'neutral' | 'blue' | 'emerald' | 'rose';
+}
+
+export interface CoverPayload {
+  numer_oferty: string;
+  data_oferty: string;
+  klient_nazwa: string;
+  klient_adres: string;
+  klient_miejscowosc_kod: string;
+  klient_osoba_kontaktowa: string;
+  klient_telefon: string;
+  klient_email: string;
+  dot_tekst: string;
+  tytul_oferty: string;
+  wstep_tekst: string;
+  summaryRows?: Array<{ label: string; value: string }>;
+  totalNettoFormatted?: string;
+  totalVatFormatted?: string;
+  totalBruttoFormatted?: string;
+  waznosc_oferty: string;
+}
+
+export interface TablePayload {
+  title?: string;
+  headers: string[];
+  rows: string[][];
+  columnAligns?: Array<'left' | 'right' | 'center'>;
+  hideHeader?: boolean;
+}
+
+export interface PriceBoxPayload {
+  label: string;
+  subLabel: string;
+  nettoFormatted: string;
+  bruttoFormatted?: string;
+}
+
+export interface TotalsBoxPayload {
+  label: string;
+  nettoFormatted: string;
+  vatFormatted?: string;
+  bruttoFormatted?: string;
+}
+
+export interface CommercialTermsPayload {
+  heading: string;
+  items: Array<{ label: string; value: string }>;
+  closingNote: string;
+}
+
+export interface AuthorizationPayload {
+  heading: string;
+  person: string;
+  role?: string;
+  phone: string;
+  email: string;
+  stampLabel: string;
+}
+
+export interface ImagePayload {
+  src: string;
+  caption: string;
+  widthPercent: number; // 30..100
+  aspectRatio?: number;
+}
+
+export interface DocumentBlock {
+  id: string;
+  kind: DocumentBlockKind;
+  sourceKey?: string;
+  lastSyncedHash?: string;
+  isManuallyEdited: boolean;
+  pageBreakBefore: boolean;
+  keepWithNext: boolean;
+
+  // Kind-specific payloads
+  title?: string;
+  subtitle?: string;
+  level?: 1 | 2 | 3;
+  text?: string;
+  tone?: 'default' | 'info' | 'warning' | 'muted';
+  items?: DocumentBulletItem[];
+  cover?: CoverPayload;
+  table?: TablePayload;
+  priceBox?: PriceBoxPayload;
+  totalsBox?: TotalsBoxPayload;
+  commercialTerms?: CommercialTermsPayload;
+  authorization?: AuthorizationPayload;
+  image?: ImagePayload;
+}
+
+export interface OfferDocumentState {
+  blocks: DocumentBlock[];
+}
+
+export interface UnifiedOffer {
+  id: string;
+  offer_type: StationTemplateType;
+  numer_oferty: string;
+  tytul_oferty: string;
+  data_oferty: string;
+  wersja?: string;
+  post_temat: string;
+  klient_nazwa: string;
+  klient_adres: string;
+  klient_miejscowosc_kod: string;
+  klient_nip?: string;
+  klient_osoba_kontaktowa: string;
+  klient_stanowisko?: string;
+  klient_telefon: string;
+  klient_email: string;
+  inwestycja_nazwa?: string;
+  inwestycja_lokalizacja?: string;
+
+  dot_tekst?: string;
+  wstep_tekst?: string;
+  cena_netto_etykieta?: string;
+
+  termin_dostawy: string;
+  warunki_dostawy: string;
+  warunki_gwarancji: string;
+  warunki_platnosci: string;
+  waznosc_oferty: string;
+  uwagi_handlowe?: string;
+
+  osoba_zatwierdzajaca: string;
+  osoba_zatwierdzajaca_stanowisko?: string;
+  osoba_zatwierdzajaca_telefon: string;
+  osoba_zatwierdzajaca_email: string;
+
+  stations: StationItem[];
+  documentState: OfferDocumentState;
+  updatedAt?: string;
+}
+
+export const DEFAULT_MV_POLES: MvPole[] = [
+  {
+    id: 'sn-pole-1',
+    nazwa: 'Pole liniowe',
+    ilosc: '3',
+    wyposazenie:
+      'rozłącznik z uziemnikiem, napęd silnikowy 24 V DC, wskaźnik obecności napięcia, styki pomocnicze, przełączniki sterowania, wskaźniki przepływu prądu zwarciowego CPZ-4s',
+  },
+  {
+    id: 'sn-pole-2',
+    nazwa: 'Pole transformatorowe',
+    ilosc: '1',
+    wyposazenie:
+      'rozłącznik z uziemnikiem i bezpiecznikami, napęd ręczny, wskaźnik obecności napięcia, styki pomocnicze',
+  },
+];
+
+export const DEFAULT_MV_EXTRA: string[] = [
+  'czujnik ciśnienia gazu ze stykiem',
+  'uzgadniacz faz',
+];
+
+export const DEFAULT_LV_POLES: LvPole[] = [
+  {
+    id: 'nn-pole-1',
+    nazwa: 'Pole zasilające',
+    parametry: 'Rozłącznik: SIRCO 1250A',
+    ilosc: '1',
+  },
+  {
+    id: 'nn-pole-2',
+    nazwa: 'Pola odpływowe (bez wkładek bezpiecznikowych)',
+    parametry: 'NSL2 400A',
+    ilosc: '10',
+  },
+  {
+    id: 'nn-pole-3',
+    nazwa: 'Pola odpływowe (bez wkładek bezpiecznikowych)',
+    parametry: 'NSL3 630A',
+    ilosc: '10',
+  },
+  {
+    id: 'nn-pole-4',
+    nazwa: 'Przekładniki prądowe',
+    parametry: 'wzorcowane do układu pomiarowego',
+    ilosc: '1 kpl.',
+  },
+  {
+    id: 'nn-pole-5',
+    nazwa: 'Zasilanie potrzeb własnych stacji',
+    parametry: 'standardowe (zabezpieczenie nadprądowe)',
+    ilosc: '1',
+  },
+];

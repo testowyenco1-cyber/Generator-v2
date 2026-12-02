@@ -1,0 +1,264 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parsePrice, computeBruttoStringFromNetto, computeOfferTotals, formatPLN } from './pricing';
+import { generateNextOfferNumber, extractOfferNumber, sortOffersNewestFirst } from './numbering';
+import {
+  migrateLegacyOffer,
+  createDefaultUnifiedOffer,
+  createDefaultStation,
+  splitDoorAndVentilationLines,
+} from './migration';
+import {
+  generateDocumentBlocksFromOffer,
+  syncDocumentWithOffer,
+  refreshBlockFromUpstream,
+} from './documentGenerator';
+import { validateOfferForExport } from './validation';
+
+test('pricing parses Polish and international formats accurately', () => {
+  assert.equal(parsePrice('304 000 zł'), 304000);
+  assert.equal(parsePrice('304.000,50'), 304000.5);
+  assert.equal(parsePrice('125000.00'), 125000);
+  assert.equal(parsePrice(''), 0);
+  assert.equal(computeBruttoStringFromNetto('100000'), '123000');
+  assert.equal(computeBruttoStringFromNetto('do uzgodnienia'), 'do uzgodnienia');
+  assert.ok(formatPLN(304000).includes('304'));
+});
+
+test('computeOfferTotals sums multiple stations cleanly', () => {
+  const s1 = createDefaultStation('stacja_nz', 0, 'ST-1');
+  s1.cena.cena_netto = '100000';
+  s1.cena.cena_brutto = '123000';
+  const s2 = createDefaultStation('stacja_bek', 1, 'ST-2');
+  s2.cena.cena_netto = '200000';
+  s2.cena.cena_brutto = '0'; // falls back to 1.23x
+
+  const totals = computeOfferTotals([s1, s2]);
+  assert.equal(totals.totalNetto, 300000);
+  assert.equal(totals.totalBrutto, 369000);
+  assert.equal(totals.totalVat, 69000);
+});
+
+test('numbering extracts and increments ENCO offer numbers', () => {
+  assert.equal(extractOfferNumber('L. Dz. 154/06/26'), 154);
+  const next = generateNextOfferNumber('L. Dz. 154/06/26');
+  assert.equal(next, 'L. Dz. 155/06/26');
+
+  const padded = generateNextOfferNumber('ENCO/009/26');
+  assert.equal(padded, 'ENCO/010/26');
+
+  const sorted = sortOffersNewestFirst([
+    { numer_oferty: 'L. Dz. 150/06/26' },
+    { numer_oferty: 'L. Dz. 162/06/26' },
+    { numer_oferty: 'L. Dz. 154/06/26' },
+  ]);
+  assert.equal(sorted[0].numer_oferty, 'L. Dz. 162/06/26');
+  assert.equal(sorted[2].numer_oferty, 'L. Dz. 150/06/26');
+});
+
+test('migrateLegacyOffer upgrades legacy offers.json shape into UnifiedOffer', () => {
+  const legacyRaw = {
+    id: 'enco-sample-stacja-1',
+    offer_type: 'stacja_nz',
+    numer_oferty: 'L. Dz. 154/06/26',
+    data_oferty: '05.06.2026',
+    post_temat: 'POST 01071',
+    klient_nazwa: 'ELEKTRO-SILVER Sp. z o.o.',
+    budynek: {
+      typ_budynku: 'NZ',
+      wymiary_dlugosc: '2.1',
+      wymiary_szerokosc: '2.9',
+      wymiary_wysokosc: '2.66',
+    },
+    rozdzielnica_sn: {
+      typ: 'AirSet',
+      ilosc_pol: '3',
+    },
+    rozdzielnica_nn: {
+      ilosc_pol: '12',
+    },
+    telemechanika: {
+      wlaczone: true,
+      sterownik: 'RTU7M',
+    },
+    cena: {
+      cena_netto: '304000',
+      cena_brutto: '373920',
+      waluta: 'PLN',
+    },
+  };
+
+  const unified = migrateLegacyOffer(legacyRaw);
+  assert.equal(unified.id, 'enco-sample-stacja-1');
+  assert.equal(unified.stations.length, 1);
+  assert.equal(unified.stations[0].post_temat, 'POST 01071');
+  assert.equal(unified.stations[0].budynek.wymiary_dlugosc, '2.1');
+  assert.equal(unified.stations[0].cena.cena_netto, '304000');
+  assert.ok(Array.isArray(unified.documentState.blocks));
+});
+
+test('syncDocumentWithOffer preserves manual edits and flags upstream conflicts', () => {
+  const baseOffer = createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 200/06/26');
+  const firstSync = syncDocumentWithOffer(baseOffer);
+  let offer = firstSync.offer;
+  assert.ok(offer.documentState.blocks.length > 5);
+
+  // Locate metering body block and cover/commercial terms
+  const meteringIdx = offer.documentState.blocks.findIndex(
+    (b) => b.sourceKey?.endsWith(':metering:body')
+  );
+  assert.ok(meteringIdx >= 0);
+  const meteringBlockId = offer.documentState.blocks[meteringIdx].id;
+
+  // Manually edit metering body in Mode 3 and insert a custom paragraph
+  const editedBlocks = [...offer.documentState.blocks];
+  editedBlocks[meteringIdx] = {
+    ...editedBlocks[meteringIdx],
+    isManuallyEdited: true,
+    text: 'RĘCZNIE ZMIENIONA TABLICA LICZNIKOWA ZE SPECJALNYM MODEMEM',
+  };
+  editedBlocks.splice(meteringIdx + 1, 0, {
+    id: 'custom-user-block-1',
+    kind: 'paragraph',
+    isManuallyEdited: true,
+    pageBreakBefore: false,
+    keepWithNext: false,
+    text: 'Własny akapit dodany przez użytkownika.',
+  });
+  offer = { ...offer, documentState: { blocks: editedBlocks } };
+
+  // Now edit upstream in Mode 2: change client name AND metering text
+  const updatedOffer = {
+    ...offer,
+    klient_nazwa: 'NOWY INWESTOR ENERGIA S.A.',
+    stations: offer.stations.map((st, idx) =>
+      idx === 0
+        ? { ...st, tablica_licznikowa_tekst: 'Zmiana z formularza Trybu 2' }
+        : st
+    ),
+  };
+
+  const res = syncDocumentWithOffer(updatedOffer);
+
+  // Untouched cover block updated automatically
+  const coverBlock = res.offer.documentState.blocks.find((b) => b.sourceKey === 'cover');
+  assert.equal(coverBlock?.cover?.klient_nazwa, 'NOWY INWESTOR ENERGIA S.A.');
+
+  // Manually edited metering block preserved its text AND was flagged as conflicted
+  const preservedMetering = res.offer.documentState.blocks.find((b) => b.id === meteringBlockId);
+  assert.equal(preservedMetering?.text, 'RĘCZNIE ZMIENIONA TABLICA LICZNIKOWA ZE SPECJALNYM MODEMEM');
+  assert.ok(res.conflictedBlockIds.includes(meteringBlockId));
+
+  // Custom block remained in place
+  const customBlock = res.offer.documentState.blocks.find((b) => b.id === 'custom-user-block-1');
+  assert.equal(customBlock?.text, 'Własny akapit dodany przez użytkownika.');
+
+  // Explicit refresh restores upstream text and clears manual flag
+  const refreshed = refreshBlockFromUpstream(res.offer, meteringBlockId);
+  const restoredMetering = refreshed.documentState.blocks.find((b) => b.id === meteringBlockId);
+  assert.equal(restoredMetering?.text, 'Zmiana z formularza Trybu 2');
+  assert.equal(restoredMetering?.isManuallyEdited, false);
+});
+
+test('validateOfferForExport distinguishes ok, warning, and error states', () => {
+  const offer = createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 200/06/26');
+  offer.stations[0].cena.cena_netto = '250000';
+  const okReport = validateOfferForExport(offer);
+  assert.equal(okReport.overall, 'ok');
+  assert.equal(okReport.errorCount, 0);
+
+  const missingClient = { ...offer, klient_nazwa: '' };
+  const errReport = validateOfferForExport(missingClient);
+  assert.equal(errReport.overall, 'error');
+  assert.ok(errReport.errorCount >= 1);
+
+  const zeroPrice = {
+    ...offer,
+    stations: [{ ...offer.stations[0], cena: { ...offer.stations[0].cena, cena_netto: '0' } }],
+  };
+  const warnReport = validateOfferForExport(zeroPrice);
+  assert.equal(warnReport.overall, 'warning');
+});
+
+test('generateDocumentBlocksFromOffer handles multi-station offers', () => {
+  const offer = createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 210/06/26');
+  const st2 = createDefaultStation('stacja_bek', 1, 'POST BEK-2');
+  st2.cena.cena_netto = '410000';
+  offer.stations.push(st2);
+
+  const blocks = generateDocumentBlocksFromOffer(offer);
+  const banners = blocks.filter((b) => b.kind === 'station_banner');
+  assert.equal(banners.length, 2);
+  const summaryTable = blocks.find((b) => b.sourceKey === 'summary:table');
+  assert.equal(summaryTable?.table?.rows.length, 2);
+});
+
+test('offer subject (przedmiot oferty) remains independent from station names', () => {
+  const offer = createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 300/06/26');
+  offer.post_temat = 'POST 7568 Ełk';
+  offer.dot_tekst = undefined;
+  offer.stations[0].post_temat = 'Kawaleryjska ST01-3342';
+
+  const blocks = generateDocumentBlocksFromOffer(offer);
+  const cover = blocks.find((b) => b.sourceKey === 'cover');
+  const banner = blocks.find((b) => b.kind === 'station_banner');
+
+  assert.equal(cover?.cover?.dot_tekst, 'Dot. dostawy stacji transformatorowej do POST 7568 Ełk');
+  assert.ok(banner?.title?.includes('KAWALERYJSKA ST01-3342'));
+  assert.ok(!cover?.cover?.dot_tekst?.includes('Kawaleryjska'));
+});
+
+test('Stolarka drzwiowa i kratki wentylacyjne renders each position as an indented sub-bullet on a new line', () => {
+  const splitComma = splitDoorAndVentilationLines(
+    '1 x drzwi EI 120, 1 x drzwi pomiarowe, 1 x kratka wentylacyjna 400x400'
+  );
+  assert.deepEqual(splitComma, [
+    '1 x drzwi EI 120',
+    '1 x drzwi pomiarowe',
+    '1 x kratka wentylacyjna 400x400',
+  ]);
+
+  const offer = createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 301/06/26');
+  offer.stations[0].budynek.drzwi_typ_ilosc =
+    '1 x drzwi EI 120 do komory\n2 x kratka wentylacyjna 500x500';
+  const blocks = generateDocumentBlocksFromOffer(offer);
+  const buildingList = blocks.find((b) => b.sourceKey?.endsWith(':building:list'));
+  assert.ok(buildingList?.items);
+  const headingIdx = buildingList.items.findIndex(
+    (it) => it.label === 'Stolarka drzwiowa i kratki wentylacyjne'
+  );
+  assert.ok(headingIdx >= 0);
+  assert.equal(buildingList.items[headingIdx].level, 0);
+  assert.equal(buildingList.items[headingIdx].text, '');
+  assert.equal(buildingList.items[headingIdx + 1].level, 1);
+  assert.equal(buildingList.items[headingIdx + 1].text, '1 x drzwi EI 120 do komory');
+  assert.equal(buildingList.items[headingIdx + 2].level, 1);
+  assert.equal(buildingList.items[headingIdx + 2].text, '2 x kratka wentylacyjna 500x500');
+
+  const conduitsIdx = buildingList.items.findIndex((it) => it.label === 'Przepusty kablowe');
+  assert.ok(conduitsIdx >= 0);
+  assert.equal(buildingList.items[conduitsIdx].level, 0);
+  assert.equal(buildingList.items[conduitsIdx].text, '');
+  assert.equal(buildingList.items[conduitsIdx + 1].level, 1);
+  assert.equal(buildingList.items[conduitsIdx + 1].label, 'nN');
+  assert.equal(buildingList.items[conduitsIdx + 2].level, 1);
+  assert.equal(buildingList.items[conduitsIdx + 2].label, 'SN');
+  assert.equal(buildingList.items[conduitsIdx + 3].level, 1);
+  assert.equal(buildingList.items[conduitsIdx + 3].label, 'Uziemienie');
+
+  const ralIdx = buildingList.items.findIndex((it) => it.label === 'Kolorystyka RAL');
+  assert.ok(ralIdx >= 0);
+  assert.equal(buildingList.items[ralIdx].level, 0);
+  assert.equal(buildingList.items[ralIdx].text, '');
+  assert.equal(buildingList.items[ralIdx + 1].level, 1);
+  assert.equal(buildingList.items[ralIdx + 1].label, 'Obudowa');
+  assert.equal(buildingList.items[ralIdx + 2].level, 1);
+  assert.equal(buildingList.items[ralIdx + 2].label, 'Stolarka i drzwi');
+  assert.equal(buildingList.items[ralIdx + 3].level, 1);
+  assert.equal(buildingList.items[ralIdx + 3].label, 'Dach');
+});
