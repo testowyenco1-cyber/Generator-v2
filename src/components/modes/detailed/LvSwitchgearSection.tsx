@@ -9,6 +9,7 @@ import { ConstantLists } from '../../../domain/constants';
 import { LvPole, LvSwitchgearSpec, StationItem } from '../../../domain/types';
 import { makeId } from '../../../domain/migration';
 import EditableSelect from '../../common/EditableSelect';
+import { formatOutgoingLvPoleCount, getLvOutgoingPoleCount } from '../../../domain/switchgearCounts';
 
 interface LvSwitchgearSectionProps {
   station: StationItem;
@@ -130,7 +131,7 @@ export default function LvSwitchgearSection({
             <div className="space-y-2.5 border-t border-slate-100 pt-4">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wide text-slate-600">
-                  Sekcje i pola nN ({nn.pola.length})
+                  Pola odpływowe ({formatOutgoingLvPoleCount(getLvOutgoingPoleCount(nn))})
                 </span>
                 <button
                   type="button"
