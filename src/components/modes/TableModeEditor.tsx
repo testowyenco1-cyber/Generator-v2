@@ -10,6 +10,13 @@ import { StationItem, StationTemplateType, UnifiedOffer } from '../../domain/typ
 import { computeBruttoStringFromNetto, computeOfferTotals, formatPLN } from '../../domain/pricing';
 import { createDefaultStation, makeId } from '../../domain/migration';
 import { buildDefaultOfferSubjectLine } from '../../domain/documentGenerator';
+import {
+  DEFAULT_LV_OUTGOING_FIELD_TYPES,
+  getLvOutgoingFieldType,
+  updateLvOutgoingFieldType,
+  updateLvOutgoingPoleCount,
+  updateMvTotalPoleCount,
+} from '../../domain/switchgearCounts';
 import { useDialog } from '../ui/DialogProvider';
 
 interface TableModeEditorProps {
@@ -187,7 +194,7 @@ export default function TableModeEditor({
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
         <table
           data-testid="stations-quick-table"
-          className="w-full min-w-[920px] border-collapse text-left text-xs"
+          className="w-full min-w-[1100px] border-collapse text-left text-xs"
         >
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
@@ -199,6 +206,7 @@ export default function TableModeEditor({
               <th className="px-2 py-2.5 w-[76px]">Pola SN</th>
               <th className="px-2 py-2.5 w-[84px] text-center">Rozdz. NN</th>
               <th className="px-2 py-2.5 w-[76px]">Pola NN</th>
+              <th className="px-2 py-2.5 w-[170px]">Typ pola odpływowego</th>
               <th className="px-2 py-2.5 w-[86px] text-center">Telemech.</th>
               <th className="px-2 py-2.5 w-[96px] text-right">Netto [PLN]</th>
               <th className="px-2 py-2.5 w-[138px] text-right">Akcje</th>
@@ -346,7 +354,10 @@ export default function TableModeEditor({
                       onChange={(e) =>
                         updateStation(st.id, (prev) => ({
                           ...prev,
-                          rozdzielnica_sn: { ...prev.rozdzielnica_sn, ilosc_pol: e.target.value },
+                          rozdzielnica_sn: updateMvTotalPoleCount(
+                            prev.rozdzielnica_sn,
+                            e.target.value
+                          ),
                         }))
                       }
                       placeholder="np. 4-polowa"
@@ -385,12 +396,48 @@ export default function TableModeEditor({
                       onChange={(e) =>
                         updateStation(st.id, (prev) => ({
                           ...prev,
-                          rozdzielnica_nn: { ...prev.rozdzielnica_nn, ilosc_pol: e.target.value },
+                          rozdzielnica_nn: updateLvOutgoingPoleCount(
+                            prev.rozdzielnica_nn,
+                            e.target.value
+                          ),
                         }))
                       }
                       placeholder="np. 12"
                       className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs tabular-nums focus:border-[#004a99] focus:outline-none disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400"
                     />
+                  </td>
+
+                  {/* Typ pola odpływowego NN */}
+                  <td className="px-2 py-2">
+                    <select
+                      aria-label={`Typ pola odpływowego NN ${st.post_temat}`}
+                      disabled={!nnActive}
+                      value={getLvOutgoingFieldType(st.rozdzielnica_nn)}
+                      onChange={(e) =>
+                        updateStation(st.id, (prev) => ({
+                          ...prev,
+                          rozdzielnica_nn: updateLvOutgoingFieldType(
+                            prev.rozdzielnica_nn,
+                            e.target.value
+                          ),
+                        }))
+                      }
+                      className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900 focus:border-[#004a99] focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                    >
+                      {DEFAULT_LV_OUTGOING_FIELD_TYPES.map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                      {getLvOutgoingFieldType(st.rozdzielnica_nn) &&
+                        !DEFAULT_LV_OUTGOING_FIELD_TYPES.includes(
+                          getLvOutgoingFieldType(st.rozdzielnica_nn) as (typeof DEFAULT_LV_OUTGOING_FIELD_TYPES)[number]
+                        ) && (
+                          <option value={getLvOutgoingFieldType(st.rozdzielnica_nn)}>
+                            {getLvOutgoingFieldType(st.rozdzielnica_nn)} (zapisany wariant)
+                          </option>
+                        )}
+                    </select>
                   </td>
 
                   {/* Telemechanika TAK/NIE */}
