@@ -8,6 +8,7 @@ import { Plus, Sparkles, Trash2 } from 'lucide-react';
 import { ConstantLists } from '../../../domain/constants';
 import { MvPole, MvSwitchgearSpec, StationItem } from '../../../domain/types';
 import { makeId } from '../../../domain/migration';
+import { formatLinearMvPoleCount, getMvLinearPoleCount } from '../../../domain/switchgearCounts';
 import EditableSelect from '../../common/EditableSelect';
 
 interface MvSwitchgearSectionProps {
@@ -159,7 +160,7 @@ export default function MvSwitchgearSection({
           <div className="space-y-3 border-t border-slate-100 pt-4">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wide text-slate-600">
-                Pola rozdzielnicy SN ({sn.pola.length})
+                Pola rozdzielnicy SN ({formatLinearMvPoleCount(getMvLinearPoleCount(sn))})
               </span>
               <button
                 type="button"
