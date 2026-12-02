@@ -25,9 +25,18 @@ export function getMvLinearPoleCount(spec: Pick<MvSwitchgearSpec, 'pola'>): numb
   );
 }
 
-export function getLvOutgoingPoleCount(spec: Pick<LvSwitchgearSpec, 'pola'>): number {
+export function getLvOutgoingPoleCount(
+  spec: Pick<LvSwitchgearSpec, 'pola' | 'ilosc_pol'>
+): number {
+  // The simplified editor's "Pola NN" value is the source of truth for the
+  // number of outgoing bays. Detailed rows can contain legacy/custom groups,
+  // so summing every old row could display a different count than the form.
+  const configuredCount = parseFieldCount(spec.ilosc_pol);
+  if (configuredCount !== null) return configuredCount;
+
   return (spec.pola || []).reduce(
-    (sum, pole) => sum + (isOutgoingLvPole(pole.nazwa) ? parseFieldCount(pole.ilosc) ?? 0 : 0),
+    (sum, pole) =>
+      sum + (isOutgoingLvPole(pole.nazwa) ? parseFieldCount(pole.ilosc) ?? 0 : 0),
     0
   );
 }
