@@ -13,6 +13,7 @@ import { buildDefaultOfferSubjectLine } from '../../domain/documentGenerator';
 import {
   DEFAULT_LV_OUTGOING_FIELD_TYPES,
   getLvOutgoingFieldType,
+  getLvOutgoingPoleCount,
   updateLvOutgoingFieldType,
   updateLvOutgoingPoleCount,
   updateMvTotalPoleCount,
@@ -390,9 +391,10 @@ export default function TableModeEditor({
                   <td className="px-2 py-2">
                     <input
                       type="text"
-                      aria-label={`Ilość pól NN ${st.post_temat}`}
+                      inputMode="numeric"
+                      aria-label={`Liczba pól odpływowych NN ${st.post_temat}`}
                       disabled={!nnActive}
-                      value={nnActive ? st.rozdzielnica_nn.ilosc_pol : '—'}
+                      value={nnActive ? String(getLvOutgoingPoleCount(st.rozdzielnica_nn)) : '—'}
                       onChange={(e) =>
                         updateStation(st.id, (prev) => ({
                           ...prev,
