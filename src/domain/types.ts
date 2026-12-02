@@ -74,6 +74,7 @@ export interface CustomLvPoint {
 
 export interface LvSwitchgearSpec {
   ilosc_pol: string;
+  typ_pola_odplywowego?: string;
   rozlacznik_zasilajacy: '1250A' | '1600A' | 'Inny' | string;
   rozlacznik_niestandardowy_opis: string;
   przydzial_630a: string;
@@ -323,14 +324,8 @@ export const DEFAULT_LV_POLES: LvPole[] = [
   {
     id: 'nn-pole-2',
     nazwa: 'Pola odpływowe (bez wkładek bezpiecznikowych)',
-    parametry: 'NSL2 400A',
-    ilosc: '10',
-  },
-  {
-    id: 'nn-pole-3',
-    nazwa: 'Pola odpływowe (bez wkładek bezpiecznikowych)',
-    parametry: 'NSL3 630A',
-    ilosc: '10',
+    parametry: 'ARS2 400A',
+    ilosc: '12',
   },
   {
     id: 'nn-pole-4',
@@ -345,3 +340,10 @@ export const DEFAULT_LV_POLES: LvPole[] = [
     ilosc: '1',
   },
 ];
+
+export function createDefaultLvPoles(outgoingCount: string | number = '12'): LvPole[] {
+  return DEFAULT_LV_POLES.map((pole) => ({
+    ...pole,
+    ilosc: /odpływ|odplyw/i.test(pole.nazwa) ? String(outgoingCount) : pole.ilosc,
+  }));
+}
