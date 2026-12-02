@@ -5,7 +5,7 @@
 
 import {
   BuildingSpec,
-  DEFAULT_LV_POLES,
+  createDefaultLvPoles,
   DEFAULT_MV_EXTRA,
   DEFAULT_MV_POLES,
   StationItem,
@@ -13,6 +13,7 @@ import {
   UnifiedOffer,
 } from './types';
 import { generateNextOfferNumber } from './numbering';
+import { DEFAULT_LV_OUTGOING_FIELD_TYPE } from './switchgearCounts';
 
 export function makeId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).substring(2, 9)}`;
@@ -119,21 +120,32 @@ function normalizeMvSwitchgear(raw: any): StationItem['rozdzielnica_sn'] {
 
 function normalizeLvSwitchgear(raw: any): StationItem['rozdzielnica_nn'] {
   const nn = raw || {};
-  const rawPoles = Array.isArray(nn.pola) && nn.pola.length > 0 ? nn.pola : DEFAULT_LV_POLES;
+  const rawPoles =
+    Array.isArray(nn.pola) && nn.pola.length > 0
+      ? nn.pola
+      : createDefaultLvPoles(String(nn.ilosc_pol || '12'));
+  const poles = rawPoles.map((p: any, i: number) => ({
+    id: p.id || `nn-pole-${i + 1}`,
+    nazwa: String(p.nazwa || ''),
+    parametry: String(p.parametry || ''),
+    ilosc: String(p.ilosc ?? '1'),
+  }));
+  const firstOutgoingPole = poles.find((pole) => /odpływ|odplyw/i.test(pole.nazwa));
+
   return {
     ilosc_pol: String(nn.ilosc_pol || '12'),
+    typ_pola_odplywowego: String(
+      nn.typ_pola_odplywowego ||
+        firstOutgoingPole?.parametry ||
+        DEFAULT_LV_OUTGOING_FIELD_TYPE
+    ),
     rozlacznik_zasilajacy: nn.rozlacznik_zasilajacy || '1250A',
     rozlacznik_niestandardowy_opis: String(nn.rozlacznik_niestandardowy_opis || 'SIRCO 1250A'),
     przydzial_630a: String(nn.przydzial_630a || ''),
     przydzial_400a: String(nn.przydzial_400a || ''),
     technologia_smart: Boolean(nn.technologia_smart ?? true),
     custom_punkty: Array.isArray(nn.custom_punkty) ? [...nn.custom_punkty] : [],
-    pola: rawPoles.map((p: any, i: number) => ({
-      id: p.id || `nn-pole-${i + 1}`,
-      nazwa: String(p.nazwa || ''),
-      parametry: String(p.parametry || ''),
-      ilosc: String(p.ilosc ?? '1'),
-    })),
+    pola: poles,
   };
 }
 
@@ -301,7 +313,7 @@ export function createDefaultStation(
           ilosc_pol: '16',
           rozlacznik_zasilajacy: '1600A',
           rozlacznik_niestandardowy_opis: 'SIRCO 1600A w polu zasilającym',
-          pola: DEFAULT_LV_POLES,
+          pola: createDefaultLvPoles('16'),
         },
         telemechanika: {
           wlaczone: true,
@@ -378,7 +390,7 @@ export function createDefaultStation(
           ilosc_pol: '8',
           rozlacznik_zasilajacy: '1250A',
           rozlacznik_niestandardowy_opis: 'SIRCO 1250A',
-          pola: DEFAULT_LV_POLES,
+          pola: createDefaultLvPoles('8'),
         },
         telemechanika: { wlaczone: false, sterownik: '', sensory: '' },
         polaczenia_kablowe: { most_sn: 'brak', most_nn: 'brak', inne: 'brak' },
@@ -441,7 +453,7 @@ export function createDefaultStation(
         ilosc_pol: '12',
         rozlacznik_zasilajacy: '1250A',
         rozlacznik_niestandardowy_opis: 'SIRCO 1250A',
-        pola: DEFAULT_LV_POLES,
+        pola: createDefaultLvPoles('12'),
       },
       telemechanika: {
         wlaczone: true,
