@@ -394,7 +394,7 @@ export default function TableModeEditor({
                       inputMode="numeric"
                       aria-label={`Liczba pól odpływowych NN ${st.post_temat}`}
                       disabled={!nnActive}
-                      value={nnActive ? String(getLvOutgoingPoleCount(st.rozdzielnica_nn)) : '—'}
+                      value={nnActive ? st.rozdzielnica_nn.ilosc_pol : '—'}
                       onChange={(e) =>
                         updateStation(st.id, (prev) => ({
                           ...prev,
