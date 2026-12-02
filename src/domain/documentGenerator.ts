@@ -11,6 +11,12 @@ import {
 } from './types';
 import { computeOfferTotals, formatPLN, formatPriceField, parsePrice } from './pricing';
 import { makeId, splitDoorAndVentilationLines } from './migration';
+import {
+  formatLinearMvPoleCount,
+  formatOutgoingLvPoleCount,
+  getLvOutgoingPoleCount,
+  getMvLinearPoleCount,
+} from './switchgearCounts';
 
 export function hashBlockContent(block: Omit<DocumentBlock, 'id' | 'lastSyncedHash' | 'isManuallyEdited' | 'pageBreakBefore'>): string {
   const payload = JSON.stringify({
@@ -313,7 +319,7 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
           kind: 'heading',
           level: 2,
           keepWithNext: true,
-          title: `${numStr} — ROZDZIELNICA SN (${sn.ilosc_pol || '—'}) — ${snModel}`,
+          title: `${numStr} — ROZDZIELNICA SN (${formatLinearMvPoleCount(getMvLinearPoleCount(sn))}) — ${snModel}`,
           subtitle: `${sn.parametry || '24 kV, 630 A'}${sn.izolacja ? ` · Izolacja: ${sn.izolacja}` : ''}`,
         })
       );
@@ -375,11 +381,7 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
     if (!st.pomin_rozdzielnice_NN && st.rozdzielnica_nn) {
       const nn = st.rozdzielnica_nn;
       const numStr = String(secNum++).padStart(2, '0');
-      const iloscPolLabel = nn.ilosc_pol
-        ? nn.ilosc_pol.toLowerCase().includes('pol') || nn.ilosc_pol.toLowerCase().includes('odpł')
-          ? nn.ilosc_pol
-          : `${nn.ilosc_pol}-polowa`
-        : '12-polowa';
+      const iloscPolLabel = formatOutgoingLvPoleCount(getLvOutgoingPoleCount(nn));
 
       blocks.push(
         makeGeneratedBlock(`${prefix}:nn:heading`, {
