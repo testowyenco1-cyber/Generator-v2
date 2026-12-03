@@ -42,6 +42,18 @@ import {
   prepareOfferAsDefaultTemplate,
   resolveDefaultOfferTemplate,
 } from './defaults';
+import {
+  countTotalBuildingUnits,
+  countTotalLvUnits,
+  countTotalMvUnits,
+  formatStationBuildingsSummaryCell,
+  getStationBuildings,
+  getStationLvSwitchgears,
+  getStationMvSwitchgears,
+  withStationBuildings,
+  withStationLvSwitchgears,
+  withStationMvSwitchgears,
+} from './multiUnit';
 
 test('pricing parses Polish and international formats accurately', () => {
   assert.equal(parsePrice('304 000 zł'), 304000);
@@ -474,5 +486,130 @@ test('default offer templates resolve per-type precedence over global and hydrat
   assert.equal(newFromDefault.osoba_zatwierdzajaca, 'Marek Testowy');
   assert.equal(newFromDefault.warunki_gwarancji, '60 miesięcy na obudowę');
 });
+
+test('multi-unit multipliers (e.g. double 300x1000 station = 2x 3.0x5.0 + 2x SN + 2x NN) reflect in document and summary', () => {
+  const offer = createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 600/06/26');
+  let st = offer.stations[0];
+  st = withStationBuildings(st, [
+    {
+      ...st.budynek,
+      ilosc_sztuk: '2',
+      wymiary_dlugosc: '3.0',
+      wymiary_szerokosc: '5.0',
+      wymiary_wysokosc: '2.66',
+    },
+  ]);
+  st = withStationMvSwitchgears(st, [
+    {
+      ...st.rozdzielnica_sn,
+      ilosc_sztuk: '2',
+    },
+  ]);
+  st = withStationLvSwitchgears(st, [
+    {
+      ...st.rozdzielnica_nn,
+      ilosc_sztuk: '2',
+    },
+  ]);
+  offer.stations[0] = st;
+
+  assert.equal(countTotalBuildingUnits(st), 2);
+  assert.equal(countTotalMvUnits(st), 2);
+  assert.equal(countTotalLvUnits(st), 2);
+  assert.equal(formatStationBuildingsSummaryCell(st), 'NZ · 2× (3.0×5.0×2.66 m)');
+
+  const blocks = generateDocumentBlocksFromOffer(offer);
+  const buildingHeading = blocks.find((b) => b.sourceKey === `station:${st.id}:building:heading`);
+  const buildingList = blocks.find((b) => b.sourceKey === `station:${st.id}:building:list`);
+  const mvHeading = blocks.find((b) => b.sourceKey === `station:${st.id}:sn:heading`);
+  const mvTable = blocks.find((b) => b.sourceKey === `station:${st.id}:sn:table`);
+  const lvHeading = blocks.find((b) => b.sourceKey === `station:${st.id}:nn:heading`);
+  const lvTable = blocks.find((b) => b.sourceKey === `station:${st.id}:nn:table`);
+  const summaryTable = blocks.find((b) => b.sourceKey === 'summary:table');
+
+  assert.ok(buildingHeading?.title?.includes('2× NZ'));
+  assert.ok(buildingList?.items?.some((it) => it.label === 'Liczba budynków / modułów' && it.text.includes('2 budynki')));
+  assert.ok(mvHeading?.title?.includes('ROZDZIELNICE SN (2 kpl. ×'));
+  assert.ok(mvHeading?.subtitle?.includes('Ilość: 2 kpl.'));
+  assert.ok(mvTable);
+  assert.ok(lvHeading?.title?.includes('ROZDZIELNICE nN (2 kpl. ×'));
+  assert.ok(lvHeading?.subtitle?.includes('Ilość: 2 kpl.'));
+  assert.ok(lvTable);
+  assert.equal(summaryTable?.table?.rows[0]?.[2], 'NZ · 2× (3.0×5.0×2.66 m)');
+});
+
+test('distinct multi-building, multi-SN, and multi-NN entries emit ordered subsections and sync preserves order', () => {
+  const offer = createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 610/06/26');
+  // Initial sync at 1 unit each
+  const synced1 = syncDocumentWithOffer(offer);
+  const st0 = synced1.offer.stations[0];
+
+  // Now expand to 2 distinct buildings, 2 distinct SN, 2 distinct NN
+  let updatedSt = withStationBuildings(st0, [
+    { ...st0.budynek, id: 'b-1', nazwa: 'Moduł SN', ilosc_sztuk: '1', wymiary_dlugosc: '3.0', wymiary_szerokosc: '5.0' },
+    { ...st0.budynek, id: 'b-2', nazwa: 'Moduł Trafo/nN', ilosc_sztuk: '1', wymiary_dlugosc: '3.0', wymiary_szerokosc: '5.5' },
+  ]);
+  updatedSt = withStationMvSwitchgears(updatedSt, [
+    { ...st0.rozdzielnica_sn, id: 'sn-1', nazwa: 'Rozdzielnica SN Sekcja I', ilosc_sztuk: '1' },
+    { ...st0.rozdzielnica_sn, id: 'sn-2', nazwa: 'Rozdzielnica SN Sekcja II', ilosc_sztuk: '1' },
+  ]);
+  updatedSt = withStationLvSwitchgears(updatedSt, [
+    { ...st0.rozdzielnica_nn, id: 'nn-1', nazwa: 'Rozdzielnica nN-1', ilosc_sztuk: '1' },
+    { ...st0.rozdzielnica_nn, id: 'nn-2', nazwa: 'Rozdzielnica nN-2', ilosc_sztuk: '1' },
+  ]);
+
+  const synced2 = syncDocumentWithOffer({
+    ...synced1.offer,
+    stations: [updatedSt],
+  });
+  const blocks = synced2.offer.documentState?.blocks || [];
+  const sourceKeys = blocks.map((b) => b.sourceKey).filter(Boolean) as string[];
+
+  const bHeadingIdx = sourceKeys.indexOf(`station:${updatedSt.id}:building:heading`);
+  const b0HeadingIdx = sourceKeys.indexOf(`station:${updatedSt.id}:building:0:heading`);
+  const b1HeadingIdx = sourceKeys.indexOf(`station:${updatedSt.id}:building:1:heading`);
+  const snHeadingIdx = sourceKeys.indexOf(`station:${updatedSt.id}:sn:heading`);
+  const sn0TableIdx = sourceKeys.indexOf(`station:${updatedSt.id}:sn-u0:sn:table`);
+  const sn1TableIdx = sourceKeys.indexOf(`station:${updatedSt.id}:sn-u1:sn:table`);
+  const nnHeadingIdx = sourceKeys.indexOf(`station:${updatedSt.id}:nn:heading`);
+  const nn0TableIdx = sourceKeys.indexOf(`station:${updatedSt.id}:nn-u0:nn:table`);
+  const nn1TableIdx = sourceKeys.indexOf(`station:${updatedSt.id}:nn-u1:nn:table`);
+
+  assert.ok(bHeadingIdx >= 0);
+  assert.ok(b0HeadingIdx > bHeadingIdx && b1HeadingIdx > b0HeadingIdx && b1HeadingIdx < snHeadingIdx);
+  assert.ok(sn0TableIdx > snHeadingIdx && sn1TableIdx > sn0TableIdx && sn1TableIdx < nnHeadingIdx);
+  assert.ok(nn0TableIdx > nnHeadingIdx && nn1TableIdx > nn0TableIdx);
+
+  // Also ensure SN/NN table suffix conventions remain intact for PDF/DOCX exporters
+  assert.ok(sourceKeys[sn0TableIdx].endsWith(':sn:table'));
+  assert.ok(sourceKeys[sn1TableIdx].endsWith(':sn:table'));
+  assert.ok(sourceKeys[nn0TableIdx].endsWith(':nn:table'));
+  assert.ok(sourceKeys[nn1TableIdx].endsWith(':nn:table'));
+
+  // Validation checks all distinct buildings when dims are missing
+  const invalidSt = withStationBuildings(updatedSt, [
+    updatedSt.budynki![0],
+    { ...updatedSt.budynki![1], wymiary_dlugosc: '' },
+  ]);
+  const report = validateOfferForExport({ ...synced2.offer, stations: [invalidSt] });
+  const paramCheck = report.checks.find((c) => c.id === 'station-params');
+  assert.equal(paramCheck?.severity, 'warning');
+});
+
+test('legacy single-unit normalization populates multi-unit arrays with default ilosc_sztuk = 1', () => {
+  const legacyMigrated = migrateLegacyOffer({
+    id: 'legacy-single',
+    offer_type: 'stacja_nz',
+    numer_oferty: 'L. Dz. 12/01/26',
+  });
+  const st = legacyMigrated.stations[0];
+  assert.equal(getStationBuildings(st).length, 1);
+  assert.equal(getStationMvSwitchgears(st).length, 1);
+  assert.equal(getStationLvSwitchgears(st).length, 1);
+  assert.equal(getStationBuildings(st)[0].ilosc_sztuk, '1');
+  assert.equal(getStationMvSwitchgears(st)[0].ilosc_sztuk, '1');
+  assert.equal(getStationLvSwitchgears(st)[0].ilosc_sztuk, '1');
+});
+
 
 

@@ -5,6 +5,11 @@
 
 import { UnifiedOffer } from './types';
 import { parsePrice } from './pricing';
+import {
+  getStationBuildings,
+  getStationLvSwitchgears,
+  getStationMvSwitchgears,
+} from './multiUnit';
 
 export type ValidationSeverity = 'ok' | 'warning' | 'error';
 
@@ -102,19 +107,27 @@ export function validateOfferForExport(offer: UnifiedOffer): ValidationReport {
       if (parsePrice(st.cena?.cena_netto) <= 0) missingPrice = true;
       const isBuildingActive =
         !st.pomin_budynek_stacji && st.budynek?.typ_budynku !== 'komponenty';
-      if (
-        isBuildingActive &&
-        (!st.budynek.wymiary_dlugosc ||
-          !st.budynek.wymiary_szerokosc ||
-          !st.budynek.wymiary_wysokosc)
-      ) {
-        missingDims = true;
+      if (isBuildingActive) {
+        const buildings = getStationBuildings(st);
+        if (
+          buildings.some(
+            (b) => !b.wymiary_dlugosc || !b.wymiary_szerokosc || !b.wymiary_wysokosc
+          )
+        ) {
+          missingDims = true;
+        }
       }
-      if (!st.pomin_rozdzielnice_SN && (!st.rozdzielnica_sn?.pola || st.rozdzielnica_sn.pola.length === 0)) {
-        missingSn = true;
+      if (!st.pomin_rozdzielnice_SN) {
+        const snList = getStationMvSwitchgears(st);
+        if (snList.length === 0 || snList.some((sn) => !sn.pola || sn.pola.length === 0)) {
+          missingSn = true;
+        }
       }
-      if (!st.pomin_rozdzielnice_NN && (!st.rozdzielnica_nn?.pola || st.rozdzielnica_nn.pola.length === 0)) {
-        missingNn = true;
+      if (!st.pomin_rozdzielnice_NN) {
+        const nnList = getStationLvSwitchgears(st);
+        if (nnList.length === 0 || nnList.some((nn) => !nn.pola || nn.pola.length === 0)) {
+          missingNn = true;
+        }
       }
     }
 

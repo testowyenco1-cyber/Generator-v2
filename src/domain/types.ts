@@ -8,6 +8,9 @@ export type WorkMode = 'table' | 'detailed' | 'document';
 export type StationTemplateType = 'stacja_nz' | 'stacja_bek' | 'komponenty' | string;
 
 export interface BuildingSpec {
+  id?: string;
+  nazwa?: string;
+  ilosc_sztuk?: string;
   typ_budynku: 'NZ' | 'BEK' | 'ZKSN' | 'OBUDOWA' | 'komponenty' | string;
   wymiary_dlugosc: string;
   wymiary_szerokosc: string;
@@ -47,6 +50,9 @@ export interface MvPole {
 }
 
 export interface MvSwitchgearSpec {
+  id?: string;
+  nazwa?: string;
+  ilosc_sztuk?: string;
   typ: string;
   typ_custom_opis: string;
   izolacja: string;
@@ -73,6 +79,9 @@ export interface CustomLvPoint {
 }
 
 export interface LvSwitchgearSpec {
+  id?: string;
+  nazwa?: string;
+  ilosc_sztuk?: string;
   ilosc_pol: string;
   rozlacznik_zasilajacy: '1250A' | '1600A' | 'Inny' | string;
   rozlacznik_niestandardowy_opis: string;
@@ -115,8 +124,11 @@ export interface StationItem {
   post_temat: string;
   offer_type: StationTemplateType;
   budynek: BuildingSpec;
+  budynki?: BuildingSpec[];
   rozdzielnica_sn: MvSwitchgearSpec;
+  rozdzielnice_sn?: MvSwitchgearSpec[];
   rozdzielnica_nn: LvSwitchgearSpec;
+  rozdzielnice_nn?: LvSwitchgearSpec[];
   telemechanika: TelemechanicsSpec;
   polaczenia_kablowe: CableConnectionsSpec;
   dodatkowe_elementy: ChecklistSection;

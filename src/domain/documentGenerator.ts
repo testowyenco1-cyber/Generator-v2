@@ -4,8 +4,11 @@
  */
 
 import {
+  BuildingSpec,
   DocumentBlock,
   DocumentBulletItem,
+  LvSwitchgearSpec,
+  MvSwitchgearSpec,
   StationItem,
   UnifiedOffer,
 } from './types';
@@ -19,6 +22,17 @@ import {
   parsePoleCount,
 } from './switchgear';
 import { formatTelemechanicsDocumentText } from './telemechanics';
+import {
+  countTotalBuildingUnits,
+  countTotalLvUnits,
+  countTotalMvUnits,
+  formatStationBuildingsSummaryCell,
+  getStationBuildings,
+  getStationLvSwitchgears,
+  getStationMvSwitchgears,
+  parseUnitMultiplier,
+  pluralizePolishBuildings,
+} from './multiUnit';
 
 export function hashBlockContent(block: Omit<DocumentBlock, 'id' | 'lastSyncedHash' | 'isManuallyEdited' | 'pageBreakBefore'>): string {
   const payload = JSON.stringify({
@@ -151,26 +165,22 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
     const isBuildingOmitted =
       st.offer_type?.toLowerCase().includes('komponenty') || Boolean(st.pomin_budynek_stacji);
 
-    // Building
-    if (!isBuildingOmitted && st.budynek) {
-      const b = st.budynek;
-      const numStr = String(secNum++).padStart(2, '0');
-      blocks.push(
-        makeGeneratedBlock(`${prefix}:building:heading`, {
-          kind: 'heading',
-          level: 2,
-          keepWithNext: true,
-          title: `${numStr} — OBUDOWA / BUDYNEK STACJI (${b.typ_budynku || 'ŻELBETOWY'})`,
-        })
-      );
-
-      const buildingItems: DocumentBulletItem[] = [
-        {
-          id: 'b-constr',
-          label: 'Konstrukcja budynku',
-          text: b.konstrukcja_budynku || 'żelbetowa z betonu C35/45',
-        },
-      ];
+    // Building(s)
+    const buildings = getStationBuildings(st);
+    const buildBuildingBulletItems = (b: BuildingSpec, qty: number): DocumentBulletItem[] => {
+      const buildingItems: DocumentBulletItem[] = [];
+      if (qty > 1) {
+        buildingItems.push({
+          id: 'b-qty',
+          label: 'Liczba budynków / modułów',
+          text: `${pluralizePolishBuildings(qty)} o parametrach jak niżej (dla pojedynczego modułu)`,
+        });
+      }
+      buildingItems.push({
+        id: 'b-constr',
+        label: 'Konstrukcja budynku',
+        text: b.konstrukcja_budynku || 'żelbetowa z betonu C35/45',
+      });
 
       if (
         b.sciany_rei120_ilosc &&
@@ -187,7 +197,7 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
 
       buildingItems.push({
         id: 'b-dims',
-        label: 'Wymiary',
+        label: qty > 1 ? 'Wymiary pojedynczego budynku' : 'Wymiary',
         text: `${b.wymiary_dlugosc || '0'} m × ${b.wymiary_szerokosc || '0'} m × ${b.wymiary_wysokosc || '0'} m (${
           b.wymiary_wysokosc_typ === 'wewnetrzna' ? 'wys. wewnętrzna' : 'wys. zewnętrzna'
         })`,
@@ -301,38 +311,91 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
         }
       });
 
-      blocks.push(
-        makeGeneratedBlock(`${prefix}:building:list`, {
-          kind: 'bullet_list',
-          keepWithNext: false,
-          items: buildingItems,
-        })
-      );
+      return buildingItems;
+    };
+
+    if (!isBuildingOmitted && buildings.length > 0) {
+      const numStr = String(secNum++).padStart(2, '0');
+      const totalBuildingQty = countTotalBuildingUnits(st);
+
+      if (buildings.length === 1) {
+        const b = buildings[0];
+        const qty = parseUnitMultiplier(b.ilosc_sztuk);
+        blocks.push(
+          makeGeneratedBlock(`${prefix}:building:heading`, {
+            kind: 'heading',
+            level: 2,
+            keepWithNext: true,
+            title:
+              qty > 1
+                ? `${numStr} — OBUDOWA / BUDYNKI STACJI (${qty}× ${b.typ_budynku || 'ŻELBETOWY'})`
+                : `${numStr} — OBUDOWA / BUDYNEK STACJI (${b.typ_budynku || 'ŻELBETOWY'})`,
+          })
+        );
+        blocks.push(
+          makeGeneratedBlock(`${prefix}:building:list`, {
+            kind: 'bullet_list',
+            keepWithNext: false,
+            items: buildBuildingBulletItems(b, qty),
+          })
+        );
+      } else {
+        blocks.push(
+          makeGeneratedBlock(`${prefix}:building:heading`, {
+            kind: 'heading',
+            level: 2,
+            keepWithNext: true,
+            title: `${numStr} — OBUDOWY / BUDYNKI STACJI (${pluralizePolishBuildings(totalBuildingQty)})`,
+          })
+        );
+        buildings.forEach((b, bIdx) => {
+          const qty = parseUnitMultiplier(b.ilosc_sztuk);
+          const subLabel = b.nazwa?.trim() || `Budynek ${bIdx + 1}`;
+          blocks.push(
+            makeGeneratedBlock(`${prefix}:building:${bIdx}:heading`, {
+              kind: 'heading',
+              level: 3,
+              keepWithNext: true,
+              title: `${numStr}.${bIdx + 1} — ${subLabel} (${b.typ_budynku || 'NZ'}${qty > 1 ? ` · ${qty} szt.` : ''})`,
+            })
+          );
+          blocks.push(
+            makeGeneratedBlock(`${prefix}:building:${bIdx}:list`, {
+              kind: 'bullet_list',
+              keepWithNext: false,
+              items: buildBuildingBulletItems(b, qty),
+            })
+          );
+        });
+      }
     }
 
-    // MV Switchgear (SN)
-    if (!st.pomin_rozdzielnice_SN && st.rozdzielnica_sn) {
-      const sn = st.rozdzielnica_sn;
-      const numStr = String(secNum++).padStart(2, '0');
-      const snModel = sn.typ_custom_opis || sn.typ || 'Siemens';
-      const snTotalCount =
-        sn.pola && sn.pola.length > 0
-          ? countMvTotalPoles(sn.pola)
-          : parsePoleCount(sn.ilosc_pol) ?? 0;
-
+    // MV Switchgear(s) (SN)
+    const mvUnits = getStationMvSwitchgears(st);
+    const emitSingleMvUnit = (
+      sn: MvSwitchgearSpec,
+      keyScope: string,
+      headingLevel: 2 | 3,
+      headingTitle: string
+    ) => {
+      const qty = parseUnitMultiplier(sn.ilosc_sztuk);
+      const baseSubtitle = `${sn.parametry || '24 kV, 630 A'}${sn.izolacja ? ` · Izolacja: ${sn.izolacja}` : ''}`;
       blocks.push(
-        makeGeneratedBlock(`${prefix}:sn:heading`, {
+        makeGeneratedBlock(`${keyScope}:sn:heading`, {
           kind: 'heading',
-          level: 2,
+          level: headingLevel,
           keepWithNext: true,
-          title: `${numStr} — ROZDZIELNICA SN (${formatMvTotalPolesLabel(snTotalCount)}) — ${snModel}`,
-          subtitle: `${sn.parametry || '24 kV, 630 A'}${sn.izolacja ? ` · Izolacja: ${sn.izolacja}` : ''}`,
+          title: headingTitle,
+          subtitle:
+            qty > 1
+              ? `Ilość: ${qty} kpl. (identyczna konfiguracja) · ${baseSubtitle}`
+              : baseSubtitle,
         })
       );
 
       if (sn.pola && sn.pola.length > 0) {
         blocks.push(
-          makeGeneratedBlock(`${prefix}:sn:table`, {
+          makeGeneratedBlock(`${keyScope}:sn:table`, {
             kind: 'table',
             keepWithNext: false,
             table: {
@@ -356,7 +419,7 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
           fallbackItems.push({ id: 'sn-f3', label: 'Uwagi', text: sn.pol_niestandardowe });
         if (fallbackItems.length > 0) {
           blocks.push(
-            makeGeneratedBlock(`${prefix}:sn:fallback`, {
+            makeGeneratedBlock(`${keyScope}:sn:fallback`, {
               kind: 'bullet_list',
               keepWithNext: false,
               items: fallbackItems,
@@ -368,7 +431,7 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
       const snExtras = (sn.dodatkowe_wyposazenie || []).filter((x) => x && x.trim());
       if (snExtras.length > 0) {
         blocks.push(
-          makeGeneratedBlock(`${prefix}:sn:extras`, {
+          makeGeneratedBlock(`${keyScope}:sn:extras`, {
             kind: 'bullet_list',
             keepWithNext: false,
             title: 'Pozostałe elementy wyposażenia SN',
@@ -380,31 +443,76 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
           })
         );
       }
+    };
+
+    if (!st.pomin_rozdzielnice_SN && mvUnits.length > 0) {
+      const numStr = String(secNum++).padStart(2, '0');
+      if (mvUnits.length === 1) {
+        const sn = mvUnits[0];
+        const qty = parseUnitMultiplier(sn.ilosc_sztuk);
+        const snModel = sn.typ_custom_opis || sn.typ || 'Siemens';
+        const snTotalCount =
+          sn.pola && sn.pola.length > 0
+            ? countMvTotalPoles(sn.pola)
+            : parsePoleCount(sn.ilosc_pol) ?? 0;
+        const polesLabel = formatMvTotalPolesLabel(snTotalCount);
+        const title =
+          qty > 1
+            ? `${numStr} — ROZDZIELNICE SN (${qty} kpl. × ${polesLabel}) — ${snModel}`
+            : `${numStr} — ROZDZIELNICA SN (${polesLabel}) — ${snModel}`;
+        emitSingleMvUnit(sn, prefix, 2, title);
+      } else {
+        const totalMvQty = countTotalMvUnits(st);
+        blocks.push(
+          makeGeneratedBlock(`${prefix}:sn:heading`, {
+            kind: 'heading',
+            level: 2,
+            keepWithNext: true,
+            title: `${numStr} — ROZDZIELNICE SN (łącznie ${totalMvQty} kpl.)`,
+          })
+        );
+        mvUnits.forEach((sn, uIdx) => {
+          const qty = parseUnitMultiplier(sn.ilosc_sztuk);
+          const snModel = sn.typ_custom_opis || sn.typ || 'Siemens';
+          const snTotalCount =
+            sn.pola && sn.pola.length > 0
+              ? countMvTotalPoles(sn.pola)
+              : parsePoleCount(sn.ilosc_pol) ?? 0;
+          const unitName = sn.nazwa?.trim() || `Rozdzielnica SN ${uIdx + 1}`;
+          const qtyBadge = qty > 1 ? ` (${qty} kpl.)` : '';
+          emitSingleMvUnit(
+            sn,
+            `${prefix}:sn-u${uIdx}`,
+            3,
+            `${numStr}.${uIdx + 1} — ${unitName}${qtyBadge} (${formatMvTotalPolesLabel(snTotalCount)}) — ${snModel}`
+          );
+        });
+      }
     }
 
-    // LV Switchgear (nN)
-    if (!st.pomin_rozdzielnice_NN && st.rozdzielnica_nn) {
-      const nn = st.rozdzielnica_nn;
-      const numStr = String(secNum++).padStart(2, '0');
-      const nnOutgoingCount =
-        nn.pola && nn.pola.length > 0
-          ? countLvOutgoingPoles(nn.pola)
-          : parsePoleCount(nn.ilosc_pol) ?? 12;
-      const iloscPolLabel = formatLvOutgoingPolesLabel(nnOutgoingCount);
-
+    // LV Switchgear(s) (nN)
+    const lvUnits = getStationLvSwitchgears(st);
+    const emitSingleLvUnit = (
+      nn: LvSwitchgearSpec,
+      keyScope: string,
+      headingLevel: 2 | 3,
+      headingTitle: string
+    ) => {
+      const qty = parseUnitMultiplier(nn.ilosc_sztuk);
+      const baseSub = `Rozłącznik zasilający: ${nn.rozlacznik_niestandardowy_opis || nn.rozlacznik_zasilajacy}`;
       blocks.push(
-        makeGeneratedBlock(`${prefix}:nn:heading`, {
+        makeGeneratedBlock(`${keyScope}:nn:heading`, {
           kind: 'heading',
-          level: 2,
+          level: headingLevel,
           keepWithNext: true,
-          title: `${numStr} — ROZDZIELNICA nN (${iloscPolLabel})`,
-          subtitle: `Rozłącznik zasilający: ${nn.rozlacznik_niestandardowy_opis || nn.rozlacznik_zasilajacy}`,
+          title: headingTitle,
+          subtitle: qty > 1 ? `Ilość: ${qty} kpl. · ${baseSub}` : baseSub,
         })
       );
 
       if (nn.pola && nn.pola.length > 0) {
         blocks.push(
-          makeGeneratedBlock(`${prefix}:nn:table`, {
+          makeGeneratedBlock(`${keyScope}:nn:table`, {
             kind: 'table',
             keepWithNext: false,
             table: {
@@ -419,6 +527,50 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
             },
           })
         );
+      }
+    };
+
+    if (!st.pomin_rozdzielnice_NN && lvUnits.length > 0) {
+      const numStr = String(secNum++).padStart(2, '0');
+      if (lvUnits.length === 1) {
+        const nn = lvUnits[0];
+        const qty = parseUnitMultiplier(nn.ilosc_sztuk);
+        const nnOutgoingCount =
+          nn.pola && nn.pola.length > 0
+            ? countLvOutgoingPoles(nn.pola)
+            : parsePoleCount(nn.ilosc_pol) ?? 12;
+        const iloscPolLabel = formatLvOutgoingPolesLabel(nnOutgoingCount);
+        const title =
+          qty > 1
+            ? `${numStr} — ROZDZIELNICE nN (${qty} kpl. × ${iloscPolLabel})`
+            : `${numStr} — ROZDZIELNICA nN (${iloscPolLabel})`;
+        emitSingleLvUnit(nn, prefix, 2, title);
+      } else {
+        const totalLvQty = countTotalLvUnits(st);
+        blocks.push(
+          makeGeneratedBlock(`${prefix}:nn:heading`, {
+            kind: 'heading',
+            level: 2,
+            keepWithNext: true,
+            title: `${numStr} — ROZDZIELNICE nN (łącznie ${totalLvQty} kpl.)`,
+          })
+        );
+        lvUnits.forEach((nn, uIdx) => {
+          const qty = parseUnitMultiplier(nn.ilosc_sztuk);
+          const nnOutgoingCount =
+            nn.pola && nn.pola.length > 0
+              ? countLvOutgoingPoles(nn.pola)
+              : parsePoleCount(nn.ilosc_pol) ?? 12;
+          const iloscPolLabel = formatLvOutgoingPolesLabel(nnOutgoingCount);
+          const unitName = nn.nazwa?.trim() || `Rozdzielnica nN ${uIdx + 1}`;
+          const qtyBadge = qty > 1 ? ` (${qty} kpl.)` : '';
+          emitSingleLvUnit(
+            nn,
+            `${prefix}:nn-u${uIdx}`,
+            3,
+            `${numStr}.${uIdx + 1} — ${unitName}${qtyBadge} (${iloscPolLabel})`
+          );
+        });
       }
     }
 
@@ -620,11 +772,7 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
         rows: stations.map((st, idx) => [
           String(idx + 1),
           getStationDisplayTitle(st, idx),
-          st.pomin_budynek_stacji || st.budynek?.typ_budynku === 'komponenty'
-            ? 'Komponenty'
-            : `${st.budynek?.typ_budynku || 'NZ'} · ${st.budynek?.wymiary_dlugosc || '0'}×${
-                st.budynek?.wymiary_szerokosc || '0'
-              }×${st.budynek?.wymiary_wysokosc || '0'} m`,
+          formatStationBuildingsSummaryCell(st),
           formatPriceField(st.cena?.cena_netto),
         ]),
       },
@@ -799,20 +947,46 @@ export function syncDocumentWithOffer(offer: UnifiedOffer): SyncDocumentResult {
     }
   }
 
-  // Insert newly generated blocks (e.g. newly added station or newly enabled section)
-  // before closing summary if possible, or in generated order
-  const missingGenerated = generated.filter(
-    (g) => g.sourceKey && !consumedGeneratedKeys.has(g.sourceKey)
-  );
+  // Insert newly generated blocks (e.g. newly added station, building, SN/NN unit, or section)
+  // in their natural generated order relative to adjacent existing sourceKeys.
+  for (let gIdx = 0; gIdx < generated.length; gIdx++) {
+    const genBlk = generated[gIdx];
+    if (!genBlk.sourceKey || consumedGeneratedKeys.has(genBlk.sourceKey)) continue;
+    if (!generatedSourceKeys.has(genBlk.sourceKey)) continue;
 
-  if (missingGenerated.length > 0) {
-    const summaryIdx = mergedBlocks.findIndex(
-      (b) => b.sourceKey === 'summary:heading' || b.sourceKey === 'summary:table'
-    );
-    const insertAt = summaryIdx >= 0 ? summaryIdx : mergedBlocks.length;
-    const toInsert = missingGenerated.filter((b) => generatedSourceKeys.has(b.sourceKey!));
-    mergedBlocks.splice(insertAt, 0, ...toInsert);
-    toInsert.forEach((b) => changedBlockIds.push(b.id));
+    let insertAt = -1;
+    for (let prevIdx = gIdx - 1; prevIdx >= 0; prevIdx--) {
+      const prevKey = generated[prevIdx]?.sourceKey;
+      if (!prevKey) continue;
+      const foundPos = mergedBlocks.findIndex((b) => b.sourceKey === prevKey);
+      if (foundPos >= 0) {
+        insertAt = foundPos + 1;
+        break;
+      }
+    }
+
+    if (insertAt < 0) {
+      for (let nextIdx = gIdx + 1; nextIdx < generated.length; nextIdx++) {
+        const nextKey = generated[nextIdx]?.sourceKey;
+        if (!nextKey) continue;
+        const foundPos = mergedBlocks.findIndex((b) => b.sourceKey === nextKey);
+        if (foundPos >= 0) {
+          insertAt = foundPos;
+          break;
+        }
+      }
+    }
+
+    if (insertAt < 0) {
+      const summaryIdx = mergedBlocks.findIndex(
+        (b) => b.sourceKey === 'summary:heading' || b.sourceKey === 'summary:table'
+      );
+      insertAt = summaryIdx >= 0 ? summaryIdx : mergedBlocks.length;
+    }
+
+    mergedBlocks.splice(insertAt, 0, genBlk);
+    consumedGeneratedKeys.add(genBlk.sourceKey);
+    changedBlockIds.push(genBlk.id);
   }
 
   return {

@@ -24,6 +24,18 @@ import {
   TELEMECHANICS_VARIANTS,
   TelemechanicsVariant,
 } from '../../domain/telemechanics';
+import {
+  countTotalBuildingUnits,
+  countTotalLvUnits,
+  countTotalMvUnits,
+  getStationBuildings,
+  getStationLvSwitchgears,
+  getStationMvSwitchgears,
+  parseUnitMultiplier,
+  withStationBuildings,
+  withStationLvSwitchgears,
+  withStationMvSwitchgears,
+} from '../../domain/multiUnit';
 import { useDialog } from '../ui/DialogProvider';
 
 interface TableModeEditorProps {
@@ -247,33 +259,49 @@ export default function TableModeEditor({
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
         <table
           data-testid="stations-quick-table"
-          className="w-full min-w-[1140px] border-collapse text-left text-xs"
+          className="w-full min-w-[1220px] border-collapse text-left text-xs"
         >
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
               <th className="px-1.5 py-2.5 w-7 text-center">Lp.</th>
               <th className="px-1.5 py-2.5 min-w-[110px]">Nazwa stacji</th>
-              <th className="px-1.5 py-2.5 w-[84px]">Typ obudowy</th>
+              <th className="px-1.5 py-2.5 w-[134px]">Obudowa / Bud.</th>
               <th className="px-1.5 py-2.5 w-[138px]">Rozmiar [m]</th>
-              <th className="px-1.5 py-2.5 w-[96px]">Rozdzielnica SN</th>
+              <th className="px-1.5 py-2.5 w-[142px]">Rozdzielnica SN</th>
               <th className="px-1.5 py-2.5 w-[64px]">Pola SN</th>
-              <th className="px-1.5 py-2.5 w-[72px] text-center">Rozdz. NN</th>
+              <th className="px-1.5 py-2.5 w-[124px] text-center">Rozdz. NN</th>
               <th className="px-1.5 py-2.5 w-[62px]">Pola NN</th>
-              <th className="px-1.5 py-2.5 w-[166px]">Typ pola NN</th>
-              <th className="px-1.5 py-2.5 w-[166px]">Telemechanika</th>
-              <th className="px-1.5 py-2.5 w-[86px] text-right">Netto [PLN]</th>
-              <th className="px-2 py-2.5 w-[118px] text-right">Akcje</th>
+              <th className="px-1.5 py-2.5 w-[156px]">Typ pola NN</th>
+              <th className="px-1.5 py-2.5 w-[156px]">Telemechanika</th>
+              <th className="px-1.5 py-2.5 w-[84px] text-right">Netto [PLN]</th>
+              <th className="px-2 py-2.5 w-[116px] text-right">Akcje</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
             {stations.map((st, idx) => {
+              const buildings = getStationBuildings(st);
+              const primaryBuilding = buildings[0] || st.budynek;
+              const mvUnits = getStationMvSwitchgears(st);
+              const primaryMv = mvUnits[0] || st.rozdzielnica_sn;
+              const lvUnits = getStationLvSwitchgears(st);
+              const primaryLv = lvUnits[0] || st.rozdzielnica_nn;
+
+              const buildingQty = parseUnitMultiplier(primaryBuilding?.ilosc_sztuk);
+              const totalBuildingQty = countTotalBuildingUnits(st);
+              const mvQty = parseUnitMultiplier(primaryMv?.ilosc_sztuk);
+              const totalMvQty = countTotalMvUnits(st);
+              const lvQty = parseUnitMultiplier(primaryLv?.ilosc_sztuk);
+              const totalLvQty = countTotalLvUnits(st);
+
               const isKomponenty =
-                st.pomin_budynek_stacji || st.budynek?.typ_budynku === 'komponenty';
+                st.pomin_budynek_stacji || primaryBuilding?.typ_budynku === 'komponenty';
               const nnActive = !st.pomin_rozdzielnice_NN;
               const teleActive = !st.pomin_telemechanike && Boolean(st.telemechanika?.wlaczone);
-              const currentNnVariant = getLvOutgoingVariantDisplay(st.rozdzielnica_nn);
+              const currentNnVariant = getLvOutgoingVariantDisplay(primaryLv);
               const hasLegacyNnVariant =
                 Boolean(currentNnVariant) && !isCanonicalLvVariant(currentNnVariant);
+
+              const multiplierOptions = [1, 2, 3, 4];
 
               return (
                 <tr key={st.id} className="hover:bg-slate-50/70 transition-colors">
@@ -295,34 +323,81 @@ export default function TableModeEditor({
                     />
                   </td>
 
-                  {/* Typ obudowy */}
+                  {/* Typ obudowy + liczba budynków */}
                   <td className="px-1.5 py-2">
-                    <select
-                      aria-label={`Typ obudowy ${st.post_temat}`}
-                      value={st.budynek?.typ_budynku || 'NZ'}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        const isComp = val === 'komponenty';
-                        updateStation(st.id, (prev) => ({
-                          ...prev,
-                          offer_type:
-                            val === 'BEK'
-                              ? 'stacja_bek'
-                              : isComp
-                              ? 'komponenty'
-                              : 'stacja_nz',
-                          pomin_budynek_stacji: isComp,
-                          budynek: { ...prev.budynek, typ_budynku: val },
-                        }));
-                      }}
-                      className="w-full rounded-md border border-slate-300 bg-white px-1.5 py-1.5 text-xs text-slate-900 focus:border-[#004a99] focus:outline-none"
-                    >
-                      <option value="NZ">NZ</option>
-                      <option value="BEK">BEK</option>
-                      <option value="ZKSN">ZKSN</option>
-                      <option value="OBUDOWA">OBUDOWA</option>
-                      <option value="komponenty">Komponenty</option>
-                    </select>
+                    <div className="flex items-center gap-1">
+                      <select
+                        aria-label={`Typ obudowy ${st.post_temat}`}
+                        value={primaryBuilding?.typ_budynku || 'NZ'}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const isComp = val === 'komponenty';
+                          updateStation(st.id, (prev) => {
+                            const prevBlds = getStationBuildings(prev);
+                            const nextBlds = prevBlds.map((b, bIdx) =>
+                              bIdx === 0 ? { ...b, typ_budynku: val } : b
+                            );
+                            return {
+                              ...withStationBuildings(prev, nextBlds),
+                              offer_type:
+                                val === 'BEK'
+                                  ? 'stacja_bek'
+                                  : isComp
+                                  ? 'komponenty'
+                                  : 'stacja_nz',
+                              pomin_budynek_stacji: isComp,
+                            };
+                          });
+                        }}
+                        className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-1.5 py-1.5 text-xs text-slate-900 focus:border-[#004a99] focus:outline-none"
+                      >
+                        <option value="NZ">NZ</option>
+                        <option value="BEK">BEK</option>
+                        <option value="ZKSN">ZKSN</option>
+                        <option value="OBUDOWA">OBUDOWA</option>
+                        <option value="komponenty">Komponenty</option>
+                      </select>
+                      {!isKomponenty &&
+                        (buildings.length > 1 ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenDetailedStation(st.id)}
+                            title={`${buildings.length} osobne budynki (łącznie ${totalBuildingQty} szt.) — edytuj w Szczegółach`}
+                            className="shrink-0 rounded-md border border-[#004a99]/30 bg-blue-50 px-1.5 py-1.5 font-mono text-[11px] font-bold text-[#004a99] hover:bg-blue-100 tabular-nums"
+                          >
+                            {totalBuildingQty}×
+                          </button>
+                        ) : (
+                          <select
+                            aria-label={`Liczba budynków ${st.post_temat}`}
+                            title="Liczba identycznych budynków / modułów"
+                            value={String(buildingQty)}
+                            onChange={(e) => {
+                              const nextQty = e.target.value;
+                              updateStation(st.id, (prev) => {
+                                const prevBlds = getStationBuildings(prev);
+                                return withStationBuildings(prev, [
+                                  { ...prevBlds[0], ilosc_sztuk: nextQty },
+                                ]);
+                              });
+                            }}
+                            className={`w-12 shrink-0 rounded-md border px-1 py-1.5 font-mono text-xs font-semibold tabular-nums focus:border-[#004a99] focus:outline-none ${
+                              buildingQty > 1
+                                ? 'border-[#004a99] bg-blue-50 text-[#004a99]'
+                                : 'border-slate-300 bg-white text-slate-700'
+                            }`}
+                          >
+                            {multiplierOptions.map((n) => (
+                              <option key={n} value={String(n)}>
+                                {n}×
+                              </option>
+                            ))}
+                            {!multiplierOptions.includes(buildingQty) && (
+                              <option value={String(buildingQty)}>{buildingQty}×</option>
+                            )}
+                          </select>
+                        ))}
+                    </div>
                   </td>
 
                   {/* Rozmiar (dł × szer × wys) */}
@@ -332,12 +407,15 @@ export default function TableModeEditor({
                         type="text"
                         aria-label={`Długość ${st.post_temat}`}
                         disabled={isKomponenty}
-                        value={isKomponenty ? '—' : st.budynek.wymiary_dlugosc}
+                        value={isKomponenty ? '—' : primaryBuilding.wymiary_dlugosc}
                         onChange={(e) =>
-                          updateStation(st.id, (prev) => ({
-                            ...prev,
-                            budynek: { ...prev.budynek, wymiary_dlugosc: e.target.value },
-                          }))
+                          updateStation(st.id, (prev) => {
+                            const prevBlds = getStationBuildings(prev);
+                            const nextBlds = prevBlds.map((b, bIdx) =>
+                              bIdx === 0 ? { ...b, wymiary_dlugosc: e.target.value } : b
+                            );
+                            return withStationBuildings(prev, nextBlds);
+                          })
                         }
                         placeholder="Dł"
                         className="w-10 rounded-md border border-slate-300 bg-white px-1 py-1.5 text-center font-mono text-xs tabular-nums focus:border-[#004a99] focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
@@ -347,12 +425,15 @@ export default function TableModeEditor({
                         type="text"
                         aria-label={`Szerokość ${st.post_temat}`}
                         disabled={isKomponenty}
-                        value={isKomponenty ? '—' : st.budynek.wymiary_szerokosc}
+                        value={isKomponenty ? '—' : primaryBuilding.wymiary_szerokosc}
                         onChange={(e) =>
-                          updateStation(st.id, (prev) => ({
-                            ...prev,
-                            budynek: { ...prev.budynek, wymiary_szerokosc: e.target.value },
-                          }))
+                          updateStation(st.id, (prev) => {
+                            const prevBlds = getStationBuildings(prev);
+                            const nextBlds = prevBlds.map((b, bIdx) =>
+                              bIdx === 0 ? { ...b, wymiary_szerokosc: e.target.value } : b
+                            );
+                            return withStationBuildings(prev, nextBlds);
+                          })
                         }
                         placeholder="Szer"
                         className="w-10 rounded-md border border-slate-300 bg-white px-1 py-1.5 text-center font-mono text-xs tabular-nums focus:border-[#004a99] focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
@@ -362,12 +443,15 @@ export default function TableModeEditor({
                         type="text"
                         aria-label={`Wysokość ${st.post_temat}`}
                         disabled={isKomponenty}
-                        value={isKomponenty ? '—' : st.budynek.wymiary_wysokosc}
+                        value={isKomponenty ? '—' : primaryBuilding.wymiary_wysokosc}
                         onChange={(e) =>
-                          updateStation(st.id, (prev) => ({
-                            ...prev,
-                            budynek: { ...prev.budynek, wymiary_wysokosc: e.target.value },
-                          }))
+                          updateStation(st.id, (prev) => {
+                            const prevBlds = getStationBuildings(prev);
+                            const nextBlds = prevBlds.map((b, bIdx) =>
+                              bIdx === 0 ? { ...b, wymiary_wysokosc: e.target.value } : b
+                            );
+                            return withStationBuildings(prev, nextBlds);
+                          })
                         }
                         placeholder="Wys"
                         className="w-10 rounded-md border border-slate-300 bg-white px-1 py-1.5 text-center font-mono text-xs tabular-nums focus:border-[#004a99] focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
@@ -375,88 +459,175 @@ export default function TableModeEditor({
                     </div>
                   </td>
 
-                  {/* Rodzaj rozdzielnicy SN */}
-                  <td className="px-2 py-2">
-                    <select
-                      aria-label={`Rodzaj rozdzielnicy SN ${st.post_temat}`}
-                      disabled={st.pomin_rozdzielnice_SN}
-                      value={st.rozdzielnica_sn.typ}
-                      onChange={(e) =>
-                        updateStation(st.id, (prev) => ({
-                          ...prev,
-                          rozdzielnica_sn: { ...prev.rozdzielnica_sn, typ: e.target.value },
-                        }))
-                      }
-                      className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900 focus:border-[#004a99] focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
-                    >
-                      {snTypes.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                      {st.rozdzielnica_sn.typ && !snTypes.includes(st.rozdzielnica_sn.typ) && (
-                        <option value={st.rozdzielnica_sn.typ}>{st.rozdzielnica_sn.typ}</option>
-                      )}
-                    </select>
+                  {/* Rodzaj rozdzielnicy SN + liczba kpl. SN */}
+                  <td className="px-1.5 py-2">
+                    <div className="flex items-center gap-1">
+                      <select
+                        aria-label={`Rodzaj rozdzielnicy SN ${st.post_temat}`}
+                        disabled={st.pomin_rozdzielnice_SN}
+                        value={primaryMv.typ}
+                        onChange={(e) =>
+                          updateStation(st.id, (prev) => {
+                            const prevMv = getStationMvSwitchgears(prev);
+                            const nextMv = prevMv.map((m, mIdx) =>
+                              mIdx === 0 ? { ...m, typ: e.target.value } : m
+                            );
+                            return withStationMvSwitchgears(prev, nextMv);
+                          })
+                        }
+                        className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-1.5 py-1.5 text-xs text-slate-900 focus:border-[#004a99] focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                      >
+                        {snTypes.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                        {primaryMv.typ && !snTypes.includes(primaryMv.typ) && (
+                          <option value={primaryMv.typ}>{primaryMv.typ}</option>
+                        )}
+                      </select>
+                      {!st.pomin_rozdzielnice_SN &&
+                        (mvUnits.length > 1 ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenDetailedStation(st.id)}
+                            title={`${mvUnits.length} osobne rozdzielnice SN (łącznie ${totalMvQty} kpl.) — edytuj w Szczegółach`}
+                            className="shrink-0 rounded-md border border-[#004a99]/30 bg-blue-50 px-1.5 py-1.5 font-mono text-[11px] font-bold text-[#004a99] hover:bg-blue-100 tabular-nums"
+                          >
+                            {totalMvQty}×
+                          </button>
+                        ) : (
+                          <select
+                            aria-label={`Liczba rozdzielnic SN ${st.post_temat}`}
+                            title="Liczba rozdzielnic SN w stacji"
+                            value={String(mvQty)}
+                            onChange={(e) => {
+                              const nextQty = e.target.value;
+                              updateStation(st.id, (prev) => {
+                                const prevMv = getStationMvSwitchgears(prev);
+                                return withStationMvSwitchgears(prev, [
+                                  { ...prevMv[0], ilosc_sztuk: nextQty },
+                                ]);
+                              });
+                            }}
+                            className={`w-12 shrink-0 rounded-md border px-1 py-1.5 font-mono text-xs font-semibold tabular-nums focus:border-[#004a99] focus:outline-none ${
+                              mvQty > 1
+                                ? 'border-[#004a99] bg-blue-50 text-[#004a99]'
+                                : 'border-slate-300 bg-white text-slate-700'
+                            }`}
+                          >
+                            {multiplierOptions.map((n) => (
+                              <option key={n} value={String(n)}>
+                                {n}×
+                              </option>
+                            ))}
+                            {!multiplierOptions.includes(mvQty) && (
+                              <option value={String(mvQty)}>{mvQty}×</option>
+                            )}
+                          </select>
+                        ))}
+                    </div>
                   </td>
 
                   {/* Ilość pól SN */}
-                  <td className="px-2 py-2">
+                  <td className="px-1.5 py-2">
                     <input
                       type="text"
                       aria-label={`Ilość pól SN ${st.post_temat}`}
                       disabled={st.pomin_rozdzielnice_SN}
-                      value={st.rozdzielnica_sn.ilosc_pol}
+                      value={primaryMv.ilosc_pol}
                       onChange={(e) =>
-                        updateStation(st.id, (prev) => ({
-                          ...prev,
-                          rozdzielnica_sn: syncMvPolesWithTotalCount(
-                            prev.rozdzielnica_sn,
-                            e.target.value
-                          ),
-                        }))
+                        updateStation(st.id, (prev) => {
+                          const prevMv = getStationMvSwitchgears(prev);
+                          const nextMv = prevMv.map((m, mIdx) =>
+                            mIdx === 0 ? syncMvPolesWithTotalCount(m, e.target.value) : m
+                          );
+                          return withStationMvSwitchgears(prev, nextMv);
+                        })
                       }
                       placeholder="np. 4-polowa"
                       className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs tabular-nums focus:border-[#004a99] focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
                     />
                   </td>
 
-                  {/* Rozdzielnica NN TAK/NIE */}
-                  <td className="px-2 py-2 text-center">
-                    <button
-                      type="button"
-                      aria-label={`Rozdzielnica NN ${st.post_temat}: ${nnActive ? 'TAK' : 'NIE'}`}
-                      onClick={() =>
-                        updateStation(st.id, (prev) => ({
-                          ...prev,
-                          pomin_rozdzielnice_NN: !prev.pomin_rozdzielnice_NN,
-                        }))
-                      }
-                      className={`inline-flex w-16 items-center justify-center rounded-md border px-2 py-1.5 text-xs font-semibold transition-colors ${
-                        nnActive
-                          ? 'border-[#004a99] bg-blue-50 text-[#004a99]'
-                          : 'border-slate-200 bg-slate-100 text-slate-500'
-                      }`}
-                    >
-                      {nnActive ? 'TAK' : 'NIE'}
-                    </button>
+                  {/* Rozdzielnica NN TAK/NIE + liczba kpl. NN */}
+                  <td className="px-1.5 py-2 text-center">
+                    <div className="flex items-center justify-center gap-1">
+                      <button
+                        type="button"
+                        aria-label={`Rozdzielnica NN ${st.post_temat}: ${nnActive ? 'TAK' : 'NIE'}`}
+                        onClick={() =>
+                          updateStation(st.id, (prev) => ({
+                            ...prev,
+                            pomin_rozdzielnice_NN: !prev.pomin_rozdzielnice_NN,
+                          }))
+                        }
+                        className={`inline-flex w-12 items-center justify-center rounded-md border px-1.5 py-1.5 text-xs font-semibold transition-colors ${
+                          nnActive
+                            ? 'border-[#004a99] bg-blue-50 text-[#004a99]'
+                            : 'border-slate-200 bg-slate-100 text-slate-500'
+                        }`}
+                      >
+                        {nnActive ? 'TAK' : 'NIE'}
+                      </button>
+                      {nnActive &&
+                        (lvUnits.length > 1 ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenDetailedStation(st.id)}
+                            title={`${lvUnits.length} osobne rozdzielnice nN (łącznie ${totalLvQty} kpl.) — edytuj w Szczegółach`}
+                            className="shrink-0 rounded-md border border-[#004a99]/30 bg-blue-50 px-1.5 py-1.5 font-mono text-[11px] font-bold text-[#004a99] hover:bg-blue-100 tabular-nums"
+                          >
+                            {totalLvQty}×
+                          </button>
+                        ) : (
+                          <select
+                            aria-label={`Liczba rozdzielnic NN ${st.post_temat}`}
+                            title="Liczba rozdzielnic nN w stacji"
+                            value={String(lvQty)}
+                            onChange={(e) => {
+                              const nextQty = e.target.value;
+                              updateStation(st.id, (prev) => {
+                                const prevLv = getStationLvSwitchgears(prev);
+                                return withStationLvSwitchgears(prev, [
+                                  { ...prevLv[0], ilosc_sztuk: nextQty },
+                                ]);
+                              });
+                            }}
+                            className={`w-12 shrink-0 rounded-md border px-1 py-1.5 font-mono text-xs font-semibold tabular-nums focus:border-[#004a99] focus:outline-none ${
+                              lvQty > 1
+                                ? 'border-[#004a99] bg-blue-50 text-[#004a99]'
+                                : 'border-slate-300 bg-white text-slate-700'
+                            }`}
+                          >
+                            {multiplierOptions.map((n) => (
+                              <option key={n} value={String(n)}>
+                                {n}×
+                              </option>
+                            ))}
+                            {!multiplierOptions.includes(lvQty) && (
+                              <option value={String(lvQty)}>{lvQty}×</option>
+                            )}
+                          </select>
+                        ))}
+                    </div>
                   </td>
 
                   {/* Ilość pól NN — zależna od TAK/NIE */}
-                  <td className="px-2 py-2">
+                  <td className="px-1.5 py-2">
                     <input
                       type="text"
                       aria-label={`Ilość pól NN ${st.post_temat}`}
                       disabled={!nnActive}
-                      value={nnActive ? st.rozdzielnica_nn.ilosc_pol : '—'}
+                      value={nnActive ? primaryLv.ilosc_pol : '—'}
                       onChange={(e) =>
-                        updateStation(st.id, (prev) => ({
-                          ...prev,
-                          rozdzielnica_nn: syncLvOutgoingWithCount(
-                            prev.rozdzielnica_nn,
-                            e.target.value
-                          ),
-                        }))
+                        updateStation(st.id, (prev) => {
+                          const prevLv = getStationLvSwitchgears(prev);
+                          const nextLv = prevLv.map((l, lIdx) =>
+                            lIdx === 0 ? syncLvOutgoingWithCount(l, e.target.value) : l
+                          );
+                          return withStationLvSwitchgears(prev, nextLv);
+                        })
                       }
                       placeholder="np. 12"
                       className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs tabular-nums focus:border-[#004a99] focus:outline-none disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400"
@@ -464,19 +635,19 @@ export default function TableModeEditor({
                   </td>
 
                   {/* Typ pola odpływowego NN */}
-                  <td className="px-2 py-2">
+                  <td className="px-1.5 py-2">
                     <select
                       aria-label={`Typ pola odpływowego NN ${st.post_temat}`}
                       disabled={!nnActive}
                       value={nnActive ? currentNnVariant : ''}
                       onChange={(e) =>
-                        updateStation(st.id, (prev) => ({
-                          ...prev,
-                          rozdzielnica_nn: applyLvOutgoingVariant(
-                            prev.rozdzielnica_nn,
-                            e.target.value
-                          ),
-                        }))
+                        updateStation(st.id, (prev) => {
+                          const prevLv = getStationLvSwitchgears(prev);
+                          const nextLv = prevLv.map((l, lIdx) =>
+                            lIdx === 0 ? applyLvOutgoingVariant(l, e.target.value) : l
+                          );
+                          return withStationLvSwitchgears(prev, nextLv);
+                        })
                       }
                       className="w-full rounded-md border border-slate-300 bg-white px-1.5 py-1.5 text-xs text-slate-900 focus:border-[#004a99] focus:outline-none disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400"
                     >

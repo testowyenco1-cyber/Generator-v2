@@ -23,6 +23,7 @@ import {
   DEFAULT_TELEMECHANICS_VARIANT,
   resolveTelemechanicsVariant,
 } from './telemechanics';
+import { parseUnitMultiplier } from './multiUnit';
 
 export function makeId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).substring(2, 9)}`;
@@ -54,10 +55,19 @@ export function inferBuildingTypeFromOfferType(
   return 'NZ';
 }
 
-function normalizeBuilding(raw: any, offerType: string): BuildingSpec {
+function normalizeUnitQuantity(raw: unknown): string {
+  if (raw === undefined || raw === null || String(raw).trim() === '') return '1';
+  const parsed = parseUnitMultiplier(String(raw));
+  return String(parsed);
+}
+
+function normalizeBuilding(raw: any, offerType: string, index = 0): BuildingSpec {
   const defaultTyp = inferBuildingTypeFromOfferType(offerType);
   const b = raw || {};
   return {
+    id: b.id || `bld-${index + 1}`,
+    ...(typeof b.nazwa === 'string' && b.nazwa.trim() ? { nazwa: b.nazwa.trim() } : {}),
+    ilosc_sztuk: normalizeUnitQuantity(b.ilosc_sztuk),
     typ_budynku: b.typ_budynku || defaultTyp,
     wymiary_dlugosc: String(b.wymiary_dlugosc ?? (defaultTyp === 'komponenty' ? '0' : '2.1')),
     wymiary_szerokosc: String(b.wymiary_szerokosc ?? (defaultTyp === 'komponenty' ? '0' : '2.9')),
@@ -90,7 +100,7 @@ function normalizeBuilding(raw: any, offerType: string): BuildingSpec {
   };
 }
 
-function normalizeMvSwitchgear(raw: any): StationItem['rozdzielnica_sn'] {
+function normalizeMvSwitchgear(raw: any, index = 0): StationItem['rozdzielnica_sn'] {
   const sn = raw || {};
   const hasExplicitPoles = Array.isArray(sn.pola) && sn.pola.length > 0;
   const rawPoles = hasExplicitPoles
@@ -111,6 +121,9 @@ function normalizeMvSwitchgear(raw: any): StationItem['rozdzielnica_sn'] {
   });
 
   const baseSpec: StationItem['rozdzielnica_sn'] = {
+    id: sn.id || `mv-${index + 1}`,
+    ...(typeof sn.nazwa === 'string' && sn.nazwa.trim() ? { nazwa: sn.nazwa.trim() } : {}),
+    ilosc_sztuk: normalizeUnitQuantity(sn.ilosc_sztuk),
     typ: sn.typ || 'AirSet',
     typ_custom_opis:
       sn.typ_custom_opis ||
@@ -135,7 +148,7 @@ function normalizeMvSwitchgear(raw: any): StationItem['rozdzielnica_sn'] {
   return baseSpec;
 }
 
-function normalizeLvSwitchgear(raw: any): StationItem['rozdzielnica_nn'] {
+function normalizeLvSwitchgear(raw: any, index = 0): StationItem['rozdzielnica_nn'] {
   const nn = raw || {};
   const hasExplicitPoles = Array.isArray(nn.pola) && nn.pola.length > 0;
   const rawPoles = hasExplicitPoles
@@ -143,6 +156,9 @@ function normalizeLvSwitchgear(raw: any): StationItem['rozdzielnica_nn'] {
     : DEFAULT_LV_POLES.map((p) => ({ ...p }));
 
   const baseSpec: StationItem['rozdzielnica_nn'] = {
+    id: nn.id || `lv-${index + 1}`,
+    ...(typeof nn.nazwa === 'string' && nn.nazwa.trim() ? { nazwa: nn.nazwa.trim() } : {}),
+    ilosc_sztuk: normalizeUnitQuantity(nn.ilosc_sztuk),
     ilosc_pol: String(nn.ilosc_pol || '12'),
     rozlacznik_zasilajacy: nn.rozlacznik_zasilajacy || '1250A',
     rozlacznik_niestandardowy_opis: String(nn.rozlacznik_niestandardowy_opis || 'SIRCO 1250A'),
@@ -170,13 +186,39 @@ function normalizeLvSwitchgear(raw: any): StationItem['rozdzielnica_nn'] {
 export function normalizeStationItem(raw: any, fallbackOffer: any, index = 0): StationItem {
   const offerType = raw?.offer_type || fallbackOffer?.offer_type || 'NZ';
   const isComponents = String(offerType).toLowerCase().includes('komponenty');
+
+  const rawBuildings =
+    Array.isArray(raw?.budynki) && raw.budynki.length > 0
+      ? raw.budynki
+      : [raw?.budynek || fallbackOffer?.budynek];
+  const budynki = rawBuildings.map((b: any, bIdx: number) => normalizeBuilding(b, offerType, bIdx));
+
+  const rawMvList =
+    Array.isArray(raw?.rozdzielnice_sn) && raw.rozdzielnice_sn.length > 0
+      ? raw.rozdzielnice_sn
+      : [raw?.rozdzielnica_sn || fallbackOffer?.rozdzielnica_sn];
+  const rozdzielnice_sn = rawMvList.map((sn: any, snIdx: number) =>
+    normalizeMvSwitchgear(sn, snIdx)
+  );
+
+  const rawLvList =
+    Array.isArray(raw?.rozdzielnice_nn) && raw.rozdzielnice_nn.length > 0
+      ? raw.rozdzielnice_nn
+      : [raw?.rozdzielnica_nn || fallbackOffer?.rozdzielnica_nn];
+  const rozdzielnice_nn = rawLvList.map((nn: any, nnIdx: number) =>
+    normalizeLvSwitchgear(nn, nnIdx)
+  );
+
   return {
     id: raw?.id || makeId(`st-${index + 1}`),
     post_temat: String(raw?.post_temat ?? fallbackOffer?.post_temat ?? `Stacja ${index + 1}`),
     offer_type: offerType,
-    budynek: normalizeBuilding(raw?.budynek || fallbackOffer?.budynek, offerType),
-    rozdzielnica_sn: normalizeMvSwitchgear(raw?.rozdzielnica_sn || fallbackOffer?.rozdzielnica_sn),
-    rozdzielnica_nn: normalizeLvSwitchgear(raw?.rozdzielnica_nn || fallbackOffer?.rozdzielnica_nn),
+    budynek: budynki[0],
+    budynki,
+    rozdzielnica_sn: rozdzielnice_sn[0],
+    rozdzielnice_sn,
+    rozdzielnica_nn: rozdzielnice_nn[0],
+    rozdzielnice_nn,
     telemechanika: (() => {
       const rawTele = raw?.telemechanika ?? fallbackOffer?.telemechanika;
       const wlaczone = Boolean(rawTele?.wlaczone ?? true);

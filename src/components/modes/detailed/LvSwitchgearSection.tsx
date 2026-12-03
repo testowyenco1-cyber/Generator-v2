@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
-import { Plus, Sparkles, Trash2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Copy, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { ConstantLists } from '../../../domain/constants';
 import { LvPole, LvSwitchgearSpec, StationItem } from '../../../domain/types';
 import { makeId } from '../../../domain/migration';
@@ -18,6 +18,11 @@ import {
   LV_OUTGOING_VARIANTS,
   syncLvOutgoingWithCount,
 } from '../../../domain/switchgear';
+import {
+  getStationLvSwitchgears,
+  parseUnitMultiplier,
+  withStationLvSwitchgears,
+} from '../../../domain/multiUnit';
 import EditableSelect from '../../common/EditableSelect';
 
 interface LvSwitchgearSectionProps {
@@ -35,13 +40,41 @@ export default function LvSwitchgearSection({
   onChangeStation,
   onAiEnhance,
 }: LvSwitchgearSectionProps) {
-  const nn = station.rozdzielnica_nn;
+  const [selectedUnitIdx, setSelectedUnitIdx] = useState(0);
+
+  useEffect(() => {
+    setSelectedUnitIdx(0);
+  }, [station.id]);
+
+  const lvUnits = getStationLvSwitchgears(station);
+  const safeIdx = Math.min(selectedUnitIdx, Math.max(0, lvUnits.length - 1));
+  const nn = lvUnits[safeIdx] || station.rozdzielnica_nn;
+
+  const replaceCurrentNn = (nextNn: LvSwitchgearSpec) => {
+    const nextList = lvUnits.map((item, idx) => (idx === safeIdx ? nextNn : item));
+    onChangeStation(withStationLvSwitchgears(station, nextList));
+  };
 
   const updateNn = (patch: Partial<LvSwitchgearSpec>) => {
-    onChangeStation({
-      ...station,
-      rozdzielnica_nn: { ...nn, ...patch },
-    });
+    replaceCurrentNn({ ...nn, ...patch });
+  };
+
+  const handleAddNnUnit = () => {
+    const clone: LvSwitchgearSpec = JSON.parse(JSON.stringify(nn));
+    clone.id = makeId('lv');
+    clone.nazwa = `Rozdzielnica nN ${lvUnits.length + 1}`;
+    clone.ilosc_sztuk = '1';
+    clone.pola = (clone.pola || []).map((p) => ({ ...p, id: makeId('nn-pole') }));
+    const nextList = [...lvUnits, clone];
+    onChangeStation(withStationLvSwitchgears(station, nextList));
+    setSelectedUnitIdx(nextList.length - 1);
+  };
+
+  const handleRemoveNnUnit = (idxToRemove: number) => {
+    if (lvUnits.length <= 1) return;
+    const nextList = lvUnits.filter((_, idx) => idx !== idxToRemove);
+    onChangeStation(withStationLvSwitchgears(station, nextList));
+    setSelectedUnitIdx(Math.max(0, Math.min(idxToRemove, nextList.length - 1)));
   };
 
   const applyNextPoles = (nextPola: LvPole[]) => {
@@ -102,6 +135,86 @@ export default function LvSwitchgearSection({
 
         {!station.pomin_rozdzielnice_NN && (
           <>
+            {/* Multi-NN switcher & quantity */}
+            <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {lvUnits.map((unit, idx) => {
+                    const active = idx === safeIdx;
+                    const qty = parseUnitMultiplier(unit.ilosc_sztuk);
+                    const outCount = countLvOutgoingPoles(unit.pola);
+                    return (
+                      <button
+                        key={unit.id || idx}
+                        type="button"
+                        onClick={() => setSelectedUnitIdx(idx)}
+                        className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                          active
+                            ? 'border-[#004a99] bg-[#004a99] text-white'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        {unit.nazwa?.trim() || `Rozdzielnica nN ${idx + 1}`} ·{' '}
+                        {qty > 1 ? `${qty}× ` : ''}({outCount} pól odpł.)
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleAddNnUnit}
+                    className="inline-flex items-center gap-1 rounded-md border border-[#004a99]/30 bg-blue-50/70 px-2.5 py-1 text-xs font-semibold text-[#004a99] hover:bg-blue-100"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>Dodaj kolejną rozdzielnicę nN</span>
+                  </button>
+                  {lvUnits.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveNnUnit(safeIdx)}
+                      aria-label={`Usuń rozdzielnicę nN ${safeIdx + 1}`}
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>Usuń nN</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="nn-unit-name" className="mb-1 block text-xs font-semibold text-slate-700">
+                    Oznaczenie rozdzielnicy nN (opcjonalne)
+                  </label>
+                  <input
+                    id="nn-unit-name"
+                    type="text"
+                    value={nn.nazwa || ''}
+                    placeholder={`np. Rozdzielnica nN-${safeIdx + 1} / Sekcja I`}
+                    onChange={(e) => updateNn({ nazwa: e.target.value })}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-[#004a99] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="nn-unit-qty" className="mb-1 block text-xs font-semibold text-slate-700">
+                    Ilość identycznych rozdzielnic nN [kpl.]
+                  </label>
+                  <input
+                    id="nn-unit-qty"
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={nn.ilosc_sztuk || '1'}
+                    onChange={(e) => updateNn({ ilosc_sztuk: e.target.value })}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-slate-900 focus:border-[#004a99] focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-4">
               <div>
                 <label htmlFor="nn-ilosc" className="mb-1 block text-xs font-semibold text-slate-700">
@@ -112,10 +225,7 @@ export default function LvSwitchgearSection({
                   type="text"
                   value={nn.ilosc_pol}
                   onChange={(e) =>
-                    onChangeStation({
-                      ...station,
-                      rozdzielnica_nn: syncLvOutgoingWithCount(nn, e.target.value),
-                    })
+                    replaceCurrentNn(syncLvOutgoingWithCount(nn, e.target.value))
                   }
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm tabular-nums focus:border-[#004a99] focus:outline-none"
                 />
@@ -131,10 +241,7 @@ export default function LvSwitchgearSection({
                   id="nn-typ-odplywu"
                   value={currentVariantDisplay}
                   onChange={(e) =>
-                    onChangeStation({
-                      ...station,
-                      rozdzielnica_nn: applyLvOutgoingVariant(nn, e.target.value),
-                    })
+                    replaceCurrentNn(applyLvOutgoingVariant(nn, e.target.value))
                   }
                   className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#004a99] focus:outline-none"
                 >

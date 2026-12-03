@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
-import { Plus, Sparkles, Trash2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Copy, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { ConstantLists } from '../../../domain/constants';
 import { MvPole, MvSwitchgearSpec, StationItem } from '../../../domain/types';
 import { makeId } from '../../../domain/migration';
@@ -14,6 +14,11 @@ import {
   formatMvTotalCountPreservingSuffix,
   syncMvPolesWithTotalCount,
 } from '../../../domain/switchgear';
+import {
+  getStationMvSwitchgears,
+  parseUnitMultiplier,
+  withStationMvSwitchgears,
+} from '../../../domain/multiUnit';
 import EditableSelect from '../../common/EditableSelect';
 
 interface MvSwitchgearSectionProps {
@@ -31,13 +36,41 @@ export default function MvSwitchgearSection({
   onChangeStation,
   onAiEnhance,
 }: MvSwitchgearSectionProps) {
-  const sn = station.rozdzielnica_sn;
+  const [selectedUnitIdx, setSelectedUnitIdx] = useState(0);
+
+  useEffect(() => {
+    setSelectedUnitIdx(0);
+  }, [station.id]);
+
+  const mvUnits = getStationMvSwitchgears(station);
+  const safeIdx = Math.min(selectedUnitIdx, Math.max(0, mvUnits.length - 1));
+  const sn = mvUnits[safeIdx] || station.rozdzielnica_sn;
+
+  const replaceCurrentSn = (nextSn: MvSwitchgearSpec) => {
+    const nextList = mvUnits.map((item, idx) => (idx === safeIdx ? nextSn : item));
+    onChangeStation(withStationMvSwitchgears(station, nextList));
+  };
 
   const updateSn = (patch: Partial<MvSwitchgearSpec>) => {
-    onChangeStation({
-      ...station,
-      rozdzielnica_sn: { ...sn, ...patch },
-    });
+    replaceCurrentSn({ ...sn, ...patch });
+  };
+
+  const handleAddSnUnit = () => {
+    const clone: MvSwitchgearSpec = JSON.parse(JSON.stringify(sn));
+    clone.id = makeId('mv');
+    clone.nazwa = `Rozdzielnica SN ${mvUnits.length + 1}`;
+    clone.ilosc_sztuk = '1';
+    clone.pola = (clone.pola || []).map((p) => ({ ...p, id: makeId('sn-pole') }));
+    const nextList = [...mvUnits, clone];
+    onChangeStation(withStationMvSwitchgears(station, nextList));
+    setSelectedUnitIdx(nextList.length - 1);
+  };
+
+  const handleRemoveSnUnit = (idxToRemove: number) => {
+    if (mvUnits.length <= 1) return;
+    const nextList = mvUnits.filter((_, idx) => idx !== idxToRemove);
+    onChangeStation(withStationMvSwitchgears(station, nextList));
+    setSelectedUnitIdx(Math.max(0, Math.min(idxToRemove, nextList.length - 1)));
   };
 
   const applyNextPoles = (nextPola: MvPole[]) => {
@@ -93,6 +126,87 @@ export default function MvSwitchgearSection({
 
       {!station.pomin_rozdzielnice_SN && (
         <>
+          {/* Multi-SN switcher & quantity */}
+          <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {mvUnits.map((unit, idx) => {
+                  const active = idx === safeIdx;
+                  const qty = parseUnitMultiplier(unit.ilosc_sztuk);
+                  const polesCount = countMvTotalPoles(unit.pola);
+                  return (
+                    <button
+                      key={unit.id || idx}
+                      type="button"
+                      onClick={() => setSelectedUnitIdx(idx)}
+                      className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                        active
+                          ? 'border-[#004a99] bg-[#004a99] text-white'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {unit.nazwa?.trim() || `Rozdzielnica SN ${idx + 1}`} ·{' '}
+                      {qty > 1 ? `${qty}× ` : ''}
+                      {unit.typ} ({polesCount} pól)
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleAddSnUnit}
+                  className="inline-flex items-center gap-1 rounded-md border border-[#004a99]/30 bg-blue-50/70 px-2.5 py-1 text-xs font-semibold text-[#004a99] hover:bg-blue-100"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  <span>Dodaj kolejną rozdzielnicę SN</span>
+                </button>
+                {mvUnits.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveSnUnit(safeIdx)}
+                    aria-label={`Usuń rozdzielnicę SN ${safeIdx + 1}`}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Usuń SN</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="sn-unit-name" className="mb-1 block text-xs font-semibold text-slate-700">
+                  Oznaczenie rozdzielnicy SN (opcjonalne)
+                </label>
+                <input
+                  id="sn-unit-name"
+                  type="text"
+                  value={sn.nazwa || ''}
+                  placeholder={`np. Rozdzielnica SN-${safeIdx + 1} / Sekcja I`}
+                  onChange={(e) => updateSn({ nazwa: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-[#004a99] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="sn-unit-qty" className="mb-1 block text-xs font-semibold text-slate-700">
+                  Ilość identycznych rozdzielnic SN [kpl.]
+                </label>
+                <input
+                  id="sn-unit-qty"
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={sn.ilosc_sztuk || '1'}
+                  onChange={(e) => updateSn({ ilosc_sztuk: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-slate-900 focus:border-[#004a99] focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-4">
             <EditableSelect
               label="Typ / Producent SN"
@@ -111,10 +225,7 @@ export default function MvSwitchgearSection({
                 type="text"
                 value={sn.ilosc_pol}
                 onChange={(e) =>
-                  onChangeStation({
-                    ...station,
-                    rozdzielnica_sn: syncMvPolesWithTotalCount(sn, e.target.value),
-                  })
+                  replaceCurrentSn(syncMvPolesWithTotalCount(sn, e.target.value))
                 }
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm tabular-nums focus:border-[#004a99] focus:outline-none"
               />

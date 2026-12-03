@@ -3,10 +3,17 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Copy, Plus, Trash2 } from 'lucide-react';
 import { ConstantLists } from '../../../domain/constants';
 import { BuildingSpec, StationItem } from '../../../domain/types';
+import { makeId } from '../../../domain/migration';
+import {
+  formatBuildingDimsCompact,
+  getStationBuildings,
+  parseUnitMultiplier,
+  withStationBuildings,
+} from '../../../domain/multiUnit';
 import EditableSelect from '../../common/EditableSelect';
 
 interface BuildingSectionProps {
@@ -22,13 +29,48 @@ export default function BuildingSection({
   onAddConstant,
   onChangeStation,
 }: BuildingSectionProps) {
-  const b = station.budynek;
+  const [selectedBuildingIdx, setSelectedBuildingIdx] = useState(0);
+
+  useEffect(() => {
+    setSelectedBuildingIdx(0);
+  }, [station.id]);
+
+  const buildings = getStationBuildings(station);
+  const safeIdx = Math.min(selectedBuildingIdx, Math.max(0, buildings.length - 1));
+  const b = buildings[safeIdx] || station.budynek;
 
   const updateBuilding = (patch: Partial<BuildingSpec>) => {
-    onChangeStation({
-      ...station,
-      budynek: { ...b, ...patch },
-    });
+    const nextList = buildings.map((item, idx) =>
+      idx === safeIdx ? { ...item, ...patch } : item
+    );
+    onChangeStation(withStationBuildings(station, nextList));
+  };
+
+  const handleAddBuilding = () => {
+    const template: BuildingSpec = JSON.parse(JSON.stringify(b));
+    template.id = makeId('bld');
+    template.nazwa = `Budynek ${buildings.length + 1}`;
+    template.ilosc_sztuk = '1';
+    const nextList = [...buildings, template];
+    onChangeStation(withStationBuildings(station, nextList));
+    setSelectedBuildingIdx(nextList.length - 1);
+  };
+
+  const handleDuplicateBuilding = () => {
+    const clone: BuildingSpec = JSON.parse(JSON.stringify(b));
+    clone.id = makeId('bld');
+    clone.nazwa = `${b.nazwa?.trim() || `Budynek ${safeIdx + 1}`} (moduł ${buildings.length + 1})`;
+    const nextList = [...buildings];
+    nextList.splice(safeIdx + 1, 0, clone);
+    onChangeStation(withStationBuildings(station, nextList));
+    setSelectedBuildingIdx(safeIdx + 1);
+  };
+
+  const handleRemoveBuilding = (idxToRemove: number) => {
+    if (buildings.length <= 1) return;
+    const nextList = buildings.filter((_, idx) => idx !== idxToRemove);
+    onChangeStation(withStationBuildings(station, nextList));
+    setSelectedBuildingIdx(Math.max(0, Math.min(idxToRemove, nextList.length - 1)));
   };
 
   const toggleExtraPoint = (pt: string) => {
@@ -92,6 +134,94 @@ export default function BuildingSection({
 
       {!station.pomin_budynek_stacji && (
         <>
+          {/* Multi-building selector & quantity controls */}
+          <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {buildings.map((item, idx) => {
+                  const active = idx === safeIdx;
+                  const qty = parseUnitMultiplier(item.ilosc_sztuk);
+                  return (
+                    <button
+                      key={item.id || idx}
+                      type="button"
+                      onClick={() => setSelectedBuildingIdx(idx)}
+                      className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                        active
+                          ? 'border-[#004a99] bg-[#004a99] text-white'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {item.nazwa?.trim() || `Budynek ${idx + 1}`} ·{' '}
+                      {qty > 1 ? `${qty}× ` : ''}
+                      {formatBuildingDimsCompact(item)}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleDuplicateBuilding}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  <Copy className="h-3.5 w-3.5 text-[#004a99]" />
+                  <span>Powiel budynek</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAddBuilding}
+                  className="inline-flex items-center gap-1 rounded-md border border-[#004a99]/30 bg-blue-50/70 px-2.5 py-1 text-xs font-semibold text-[#004a99] hover:bg-blue-100"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Dodaj budynek</span>
+                </button>
+                {buildings.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveBuilding(safeIdx)}
+                    aria-label={`Usuń budynek ${safeIdx + 1}`}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Usuń ten budynek</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="b-unit-name" className="mb-1 block text-xs font-semibold text-slate-700">
+                  Oznaczenie budynku / modułu (opcjonalne)
+                </label>
+                <input
+                  id="b-unit-name"
+                  type="text"
+                  value={b.nazwa || ''}
+                  placeholder={`np. Moduł ${safeIdx + 1} (część SN/nN)`}
+                  onChange={(e) => updateBuilding({ nazwa: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-[#004a99] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="b-unit-qty" className="mb-1 block text-xs font-semibold text-slate-700">
+                  Liczba identycznych budynków / modułów [szt.]
+                </label>
+                <input
+                  id="b-unit-qty"
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={b.ilosc_sztuk || '1'}
+                  onChange={(e) => updateBuilding({ ilosc_sztuk: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-sm tabular-nums text-slate-900 focus:border-[#004a99] focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-4">
             <EditableSelect
               label="Typ obudowy"
