@@ -5,15 +5,24 @@
 
 import {
   BuildingSpec,
-  createDefaultLvPoles,
+  DEFAULT_LV_POLES,
   DEFAULT_MV_EXTRA,
   DEFAULT_MV_POLES,
   StationItem,
   StationTemplateType,
   UnifiedOffer,
 } from './types';
+import {
+  createDefaultNewLvPoles,
+  DEFAULT_LV_OUTGOING_VARIANT,
+  syncLvOutgoingWithCount,
+  syncMvPolesWithTotalCount,
+} from './switchgear';
 import { generateNextOfferNumber } from './numbering';
-import { DEFAULT_LV_OUTGOING_FIELD_TYPE } from './switchgearCounts';
+import {
+  DEFAULT_TELEMECHANICS_VARIANT,
+  resolveTelemechanicsVariant,
+} from './telemechanics';
 
 export function makeId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).substring(2, 9)}`;
@@ -83,7 +92,10 @@ function normalizeBuilding(raw: any, offerType: string): BuildingSpec {
 
 function normalizeMvSwitchgear(raw: any): StationItem['rozdzielnica_sn'] {
   const sn = raw || {};
-  const rawPoles = Array.isArray(sn.pola) && sn.pola.length > 0 ? sn.pola : DEFAULT_MV_POLES;
+  const hasExplicitPoles = Array.isArray(sn.pola) && sn.pola.length > 0;
+  const rawPoles = hasExplicitPoles
+    ? sn.pola
+    : DEFAULT_MV_POLES.map((p) => ({ ...p }));
   const pola = rawPoles.map((p: any, i: number) => {
     const wyposazenie = p.aparat_typ && String(p.aparat_typ).trim()
       ? p.wyposazenie
@@ -98,7 +110,7 @@ function normalizeMvSwitchgear(raw: any): StationItem['rozdzielnica_sn'] {
     };
   });
 
-  return {
+  const baseSpec: StationItem['rozdzielnica_sn'] = {
     typ: sn.typ || 'AirSet',
     typ_custom_opis:
       sn.typ_custom_opis ||
@@ -116,37 +128,43 @@ function normalizeMvSwitchgear(raw: any): StationItem['rozdzielnica_sn'] {
       ? [...sn.dodatkowe_wyposazenie]
       : [...DEFAULT_MV_EXTRA],
   };
+
+  if (!hasExplicitPoles && sn.ilosc_pol) {
+    return syncMvPolesWithTotalCount(baseSpec, String(sn.ilosc_pol));
+  }
+  return baseSpec;
 }
 
 function normalizeLvSwitchgear(raw: any): StationItem['rozdzielnica_nn'] {
   const nn = raw || {};
-  const rawPoles =
-    Array.isArray(nn.pola) && nn.pola.length > 0
-      ? nn.pola
-      : createDefaultLvPoles(String(nn.ilosc_pol || '12'));
-  const poles = rawPoles.map((p: any, i: number) => ({
-    id: p.id || `nn-pole-${i + 1}`,
-    nazwa: String(p.nazwa || ''),
-    parametry: String(p.parametry || ''),
-    ilosc: String(p.ilosc ?? '1'),
-  }));
-  const firstOutgoingPole = poles.find((pole) => /odpływ|odplyw/i.test(pole.nazwa));
+  const hasExplicitPoles = Array.isArray(nn.pola) && nn.pola.length > 0;
+  const rawPoles = hasExplicitPoles
+    ? nn.pola
+    : DEFAULT_LV_POLES.map((p) => ({ ...p }));
 
-  return {
+  const baseSpec: StationItem['rozdzielnica_nn'] = {
     ilosc_pol: String(nn.ilosc_pol || '12'),
-    typ_pola_odplywowego: String(
-      nn.typ_pola_odplywowego ||
-        firstOutgoingPole?.parametry ||
-        DEFAULT_LV_OUTGOING_FIELD_TYPE
-    ),
     rozlacznik_zasilajacy: nn.rozlacznik_zasilajacy || '1250A',
     rozlacznik_niestandardowy_opis: String(nn.rozlacznik_niestandardowy_opis || 'SIRCO 1250A'),
+    ...(typeof nn.typ_pola_odplywowego === 'string' && nn.typ_pola_odplywowego.trim()
+      ? { typ_pola_odplywowego: nn.typ_pola_odplywowego.trim() }
+      : {}),
     przydzial_630a: String(nn.przydzial_630a || ''),
     przydzial_400a: String(nn.przydzial_400a || ''),
     technologia_smart: Boolean(nn.technologia_smart ?? true),
     custom_punkty: Array.isArray(nn.custom_punkty) ? [...nn.custom_punkty] : [],
-    pola: poles,
+    pola: rawPoles.map((p: any, i: number) => ({
+      id: p.id || `nn-pole-${i + 1}`,
+      nazwa: String(p.nazwa || ''),
+      parametry: String(p.parametry || ''),
+      ilosc: String(p.ilosc ?? '1'),
+    })),
   };
+
+  if (!hasExplicitPoles && nn.ilosc_pol) {
+    return syncLvOutgoingWithCount(baseSpec, String(nn.ilosc_pol));
+  }
+  return baseSpec;
 }
 
 export function normalizeStationItem(raw: any, fallbackOffer: any, index = 0): StationItem {
@@ -159,15 +177,26 @@ export function normalizeStationItem(raw: any, fallbackOffer: any, index = 0): S
     budynek: normalizeBuilding(raw?.budynek || fallbackOffer?.budynek, offerType),
     rozdzielnica_sn: normalizeMvSwitchgear(raw?.rozdzielnica_sn || fallbackOffer?.rozdzielnica_sn),
     rozdzielnica_nn: normalizeLvSwitchgear(raw?.rozdzielnica_nn || fallbackOffer?.rozdzielnica_nn),
-    telemechanika: {
-      wlaczone: Boolean(raw?.telemechanika?.wlaczone ?? fallbackOffer?.telemechanika?.wlaczone ?? true),
-      sterownik: String(raw?.telemechanika?.sterownik ?? fallbackOffer?.telemechanika?.sterownik ?? 'RTU7M'),
-      sensory: String(
-        raw?.telemechanika?.sensory ??
-          fallbackOffer?.telemechanika?.sensory ??
-          'sensory prądowe i napięciowe'
-      ),
-    },
+    telemechanika: (() => {
+      const rawTele = raw?.telemechanika ?? fallbackOffer?.telemechanika;
+      const wlaczone = Boolean(rawTele?.wlaczone ?? true);
+      const rawCtrl =
+        rawTele?.sterownik !== undefined && rawTele?.sterownik !== null
+          ? String(rawTele.sterownik)
+          : DEFAULT_TELEMECHANICS_VARIANT;
+      const wariant = resolveTelemechanicsVariant({
+        wariant: rawTele?.wariant,
+        sterownik: rawCtrl,
+      });
+      return {
+        wlaczone,
+        wariant,
+        sterownik: rawCtrl,
+        sensory: String(
+          rawTele?.sensory ?? 'sensory prądowe i napięciowe'
+        ),
+      };
+    })(),
     polaczenia_kablowe: {
       most_sn: String(raw?.polaczenia_kablowe?.most_sn ?? fallbackOffer?.polaczenia_kablowe?.most_sn ?? ''),
       most_nn: String(raw?.polaczenia_kablowe?.most_nn ?? fallbackOffer?.polaczenia_kablowe?.most_nn ?? ''),
@@ -306,24 +335,26 @@ export function createDefaultStation(
           izolacja: 'gazowa SF6',
           ilosc_pol: '4-polowa',
           parametry: '24 kV, 630 A, 20 kA/1s',
-          pola: DEFAULT_MV_POLES,
+          pola: DEFAULT_MV_POLES.map((p) => ({ ...p })),
           dodatkowe_wyposazenie: ['czujnik ciśnienia gazu ze stykiem', 'uzgadniacz faz'],
         },
         rozdzielnica_nn: {
           ilosc_pol: '16',
           rozlacznik_zasilajacy: '1600A',
           rozlacznik_niestandardowy_opis: 'SIRCO 1600A w polu zasilającym',
-          pola: createDefaultLvPoles('16'),
+          typ_pola_odplywowego: DEFAULT_LV_OUTGOING_VARIANT,
+          pola: createDefaultNewLvPoles(16, DEFAULT_LV_OUTGOING_VARIANT, 'Rozłącznik: SIRCO 1600A'),
         },
         telemechanika: {
           wlaczone: true,
-          sterownik: 'RTU7M',
+          wariant: DEFAULT_TELEMECHANICS_VARIANT,
+          sterownik: DEFAULT_TELEMECHANICS_VARIANT,
           sensory: 'Pełna telemetria z sensorami prądu fazowego i napięcia szyn',
         },
         polaczenia_kablowe: {
           most_sn: 'Zestaw mostu kablowego SN kabel 3 x YHAKXS 1x120mm²',
           most_nn: 'Podwójny most kablowy nN kabel 8 x 2 x YKXS 1x240mm²',
-          inne: 'Układ oświetlenia LED, uziemienia główne i dodatkowe szafy RTU',
+          inne: 'Układ oświetlenia LED, uziemienia główne i dodatkowe szafy telemechaniki',
         },
         dodatkowe_elementy: {
           selected: [
@@ -390,7 +421,8 @@ export function createDefaultStation(
           ilosc_pol: '8',
           rozlacznik_zasilajacy: '1250A',
           rozlacznik_niestandardowy_opis: 'SIRCO 1250A',
-          pola: createDefaultLvPoles('8'),
+          typ_pola_odplywowego: DEFAULT_LV_OUTGOING_VARIANT,
+          pola: createDefaultNewLvPoles(8, DEFAULT_LV_OUTGOING_VARIANT, 'Rozłącznik: SIRCO 1250A'),
         },
         telemechanika: { wlaczone: false, sterownik: '', sensory: '' },
         polaczenia_kablowe: { most_sn: 'brak', most_nn: 'brak', inne: 'brak' },
@@ -446,18 +478,20 @@ export function createDefaultStation(
         izolacja: 'powietrzna',
         ilosc_pol: '4-polowa',
         parametry: '24 kV, 630 A, 20 kA/1s',
-        pola: DEFAULT_MV_POLES,
+        pola: DEFAULT_MV_POLES.map((p) => ({ ...p })),
         dodatkowe_wyposazenie: DEFAULT_MV_EXTRA,
       },
       rozdzielnica_nn: {
         ilosc_pol: '12',
         rozlacznik_zasilajacy: '1250A',
         rozlacznik_niestandardowy_opis: 'SIRCO 1250A',
-        pola: createDefaultLvPoles('12'),
+        typ_pola_odplywowego: DEFAULT_LV_OUTGOING_VARIANT,
+        pola: createDefaultNewLvPoles(12, DEFAULT_LV_OUTGOING_VARIANT, 'Rozłącznik: SIRCO 1250A'),
       },
       telemechanika: {
         wlaczone: true,
-        sterownik: 'RTU7M',
+        wariant: DEFAULT_TELEMECHANICS_VARIANT,
+        sterownik: DEFAULT_TELEMECHANICS_VARIANT,
         sensory: 'sensory prądowe i napięciowe',
       },
       polaczenia_kablowe: {

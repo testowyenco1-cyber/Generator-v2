@@ -8,7 +8,12 @@ import { Plus, Sparkles, Trash2 } from 'lucide-react';
 import { ConstantLists } from '../../../domain/constants';
 import { MvPole, MvSwitchgearSpec, StationItem } from '../../../domain/types';
 import { makeId } from '../../../domain/migration';
-import { formatLinearMvPoleCount, getMvLinearPoleCount } from '../../../domain/switchgearCounts';
+import {
+  countMvLinearPoles,
+  countMvTotalPoles,
+  formatMvTotalCountPreservingSuffix,
+  syncMvPolesWithTotalCount,
+} from '../../../domain/switchgear';
 import EditableSelect from '../../common/EditableSelect';
 
 interface MvSwitchgearSectionProps {
@@ -35,31 +40,36 @@ export default function MvSwitchgearSection({
     });
   };
 
-  const updatePole = (poleId: string, patch: Partial<MvPole>) => {
+  const applyNextPoles = (nextPola: MvPole[]) => {
+    const nextTotal = countMvTotalPoles(nextPola);
     updateSn({
-      pola: sn.pola.map((p) => (p.id === poleId ? { ...p, ...patch } : p)),
+      pola: nextPola,
+      ilosc_pol: formatMvTotalCountPreservingSuffix(nextTotal, sn.ilosc_pol),
     });
+  };
+
+  const updatePole = (poleId: string, patch: Partial<MvPole>) => {
+    applyNextPoles(sn.pola.map((p) => (p.id === poleId ? { ...p, ...patch } : p)));
   };
 
   const addPole = () => {
-    updateSn({
-      pola: [
-        ...sn.pola,
-        {
-          id: makeId('sn-pole'),
-          nazwa: 'Pole liniowe',
-          ilosc: '1',
-          wyposazenie: 'rozłącznik z uziemnikiem, napęd ręczny, wskaźnik obecności napięcia',
-        },
-      ],
-    });
+    applyNextPoles([
+      ...sn.pola,
+      {
+        id: makeId('sn-pole'),
+        nazwa: 'Pole liniowe',
+        ilosc: '1',
+        wyposazenie: 'rozłącznik z uziemnikiem, napęd ręczny, wskaźnik obecności napięcia',
+      },
+    ]);
   };
 
   const removePole = (poleId: string) => {
-    updateSn({
-      pola: sn.pola.filter((p) => p.id !== poleId),
-    });
+    applyNextPoles(sn.pola.filter((p) => p.id !== poleId));
   };
+
+  const linearPolesCount = countMvLinearPoles(sn.pola);
+  const totalPolesCount = countMvTotalPoles(sn.pola);
 
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-5">
@@ -100,7 +110,12 @@ export default function MvSwitchgearSection({
                 id="sn-ilosc"
                 type="text"
                 value={sn.ilosc_pol}
-                onChange={(e) => updateSn({ ilosc_pol: e.target.value })}
+                onChange={(e) =>
+                  onChangeStation({
+                    ...station,
+                    rozdzielnica_sn: syncMvPolesWithTotalCount(sn, e.target.value),
+                  })
+                }
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm tabular-nums focus:border-[#004a99] focus:outline-none"
               />
             </div>
@@ -159,8 +174,14 @@ export default function MvSwitchgearSection({
           {/* Dynamic SN Poles */}
           <div className="space-y-3 border-t border-slate-100 pt-4">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wide text-slate-600">
-                Pola rozdzielnicy SN ({formatLinearMvPoleCount(getMvLinearPoleCount(sn))})
+              <span
+                data-testid="sn-linear-poles-counter"
+                className="text-xs font-bold uppercase tracking-wide text-slate-600"
+              >
+                Pola rozdzielnicy SN — pola liniowe: {linearPolesCount}{' '}
+                <span className="font-normal normal-case text-slate-500">
+                  (łącznie pól: {totalPolesCount})
+                </span>
               </span>
               <button
                 type="button"

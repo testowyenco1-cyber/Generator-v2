@@ -19,6 +19,29 @@ import {
   refreshBlockFromUpstream,
 } from './documentGenerator';
 import { validateOfferForExport } from './validation';
+import {
+  applyLvOutgoingVariant,
+  countLvOutgoingPoles,
+  countMvLinearPoles,
+  DEFAULT_LV_OUTGOING_VARIANT,
+  getLvOutgoingVariantDisplay,
+  LV_OUTGOING_VARIANTS,
+  syncLvOutgoingWithCount,
+  syncMvPolesWithTotalCount,
+} from './switchgear';
+import {
+  applyTelemechanicsVariant,
+  DEFAULT_TELEMECHANICS_VARIANT,
+  formatTelemechanicsDocumentText,
+  resolveTelemechanicsVariant,
+} from './telemechanics';
+import {
+  getDefaultTemplateKeyForType,
+  GLOBAL_DEFAULT_TEMPLATE_KEY,
+  isDefaultTemplateKey,
+  prepareOfferAsDefaultTemplate,
+  resolveDefaultOfferTemplate,
+} from './defaults';
 
 test('pricing parses Polish and international formats accurately', () => {
   assert.equal(parsePrice('304 000 zł'), 304000);
@@ -262,3 +285,194 @@ test('Stolarka drzwiowa i kratki wentylacyjne renders each position as an indent
   assert.equal(buildingList.items[ralIdx + 3].level, 1);
   assert.equal(buildingList.items[ralIdx + 3].label, 'Dach');
 });
+
+test('syncMvPolesWithTotalCount adjusts linear poles while accounting for non-linear poles', () => {
+  const station = createDefaultStation('stacja_nz', 0, 'ST-SYNC');
+  // Default has 3 linear + 1 transformer = 4 total
+  assert.equal(countMvLinearPoles(station.rozdzielnica_sn.pola), 3);
+
+  const updated5 = syncMvPolesWithTotalCount(station.rozdzielnica_sn, '5-polowa');
+  assert.equal(countMvLinearPoles(updated5.pola), 4);
+  assert.equal(updated5.ilosc_pol, '5-polowa');
+
+  const updated2 = syncMvPolesWithTotalCount(updated5, '2');
+  assert.equal(countMvLinearPoles(updated2.pola), 1);
+
+  // If total <= non-linear count, linear clamps to 0
+  const updated1 = syncMvPolesWithTotalCount(updated2, '1');
+  assert.equal(countMvLinearPoles(updated1.pola), 0);
+});
+
+test('syncLvOutgoingWithCount and applyLvOutgoingVariant sync config and document output', () => {
+  const offer = createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 400/06/26');
+  const st = offer.stations[0];
+
+  // New station defaults to ARS2 400A and 12 outgoing poles
+  assert.equal(DEFAULT_LV_OUTGOING_VARIANT, 'ARS2 400A');
+  assert.equal(getLvOutgoingVariantDisplay(st.rozdzielnica_nn), 'ARS2 400A');
+  assert.equal(countLvOutgoingPoles(st.rozdzielnica_nn.pola), 12);
+
+  // Sync outgoing count to 16
+  let nn = syncLvOutgoingWithCount(st.rozdzielnica_nn, '16');
+  assert.equal(countLvOutgoingPoles(nn.pola), 16);
+  assert.equal(getLvOutgoingVariantDisplay(nn), 'ARS2 400A');
+
+  // Apply each canonical variant and confirm it transfers to config and doc
+  assert.deepEqual([...LV_OUTGOING_VARIANTS], [
+    'ARS2 400A',
+    'ARS2 Smart Pro 400A',
+    'AR3 630A',
+    'ARS3 Smart Pro 630A',
+  ]);
+  nn = applyLvOutgoingVariant(nn, 'ARS3 Smart Pro 630A');
+  assert.equal(nn.typ_pola_odplywowego, 'ARS3 Smart Pro 630A');
+  assert.equal(getLvOutgoingVariantDisplay(nn), 'ARS3 Smart Pro 630A');
+  assert.equal(countLvOutgoingPoles(nn.pola), 16);
+
+  const defaultSnBlocks = generateDocumentBlocksFromOffer(
+    createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 401/06/26')
+  );
+  const defaultSnHeading = defaultSnBlocks.find((b) => b.sourceKey?.endsWith(':sn:heading'));
+  assert.ok(defaultSnHeading?.title?.includes('ROZDZIELNICA SN (4 pola)'));
+
+  offer.stations[0].rozdzielnica_sn = syncMvPolesWithTotalCount(
+    offer.stations[0].rozdzielnica_sn,
+    '6'
+  );
+  offer.stations[0].rozdzielnica_nn = nn;
+
+  const blocks = generateDocumentBlocksFromOffer(offer);
+  const snHeading = blocks.find((b) => b.sourceKey?.endsWith(':sn:heading'));
+  const nnHeading = blocks.find((b) => b.sourceKey?.endsWith(':nn:heading'));
+  const nnTable = blocks.find((b) => b.sourceKey?.endsWith(':nn:table'));
+
+  assert.ok(snHeading?.title?.includes('ROZDZIELNICA SN (6 pól)'));
+  assert.ok(nnHeading?.title?.includes('16 pól odpływowych'));
+  assert.ok(
+    nnTable?.table?.rows.some(
+      (row) => row[1] === 'ARS3 Smart Pro 630A' && row[2] === '16'
+    )
+  );
+});
+
+test('legacy offers preserve existing NN apparatus types instead of overwriting with ARS2 400A', () => {
+  const legacyRaw = {
+    id: 'legacy-nsl-1',
+    offer_type: 'stacja_nz',
+    numer_oferty: 'L. Dz. 154/06/26',
+    klient_nazwa: 'STARY KLIENT S.A.',
+    rozdzielnica_sn: {
+      typ: 'AirSet',
+      ilosc_pol: '3',
+    },
+    rozdzielnica_nn: {
+      ilosc_pol: '12',
+      pola: [
+        { id: 'p1', nazwa: 'Pole zasilające', parametry: 'SIRCO 1250A', ilosc: '1' },
+        { id: 'p2', nazwa: 'Pola odpływowe', parametry: 'NSL2 400A', ilosc: '10' },
+        { id: 'p3', nazwa: 'Pola odpływowe', parametry: 'SL3 630A', ilosc: '2' },
+      ],
+    },
+  };
+
+  const migrated = migrateLegacyOffer(legacyRaw);
+  const nn = migrated.stations[0].rozdzielnica_nn;
+  assert.equal(nn.typ_pola_odplywowego, undefined);
+  assert.equal(getLvOutgoingVariantDisplay(nn), 'NSL2 400A, SL3 630A');
+  assert.equal(countLvOutgoingPoles(nn.pola), 12);
+  assert.equal(nn.pola[1].parametry, 'NSL2 400A');
+  assert.equal(nn.pola[2].parametry, 'SL3 630A');
+  assert.equal(countMvLinearPoles(migrated.stations[0].rozdzielnica_sn.pola), 2);
+});
+
+test('SN and NN configuration tables omit Lp. column while Summary table retains Lp.', () => {
+  const offer = createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 450/06/26');
+  const blocks = generateDocumentBlocksFromOffer(offer);
+
+  const snTable = blocks.find((b) => b.sourceKey?.endsWith(':sn:table'));
+  const nnTable = blocks.find((b) => b.sourceKey?.endsWith(':nn:table'));
+  const summaryTable = blocks.find((b) => b.sourceKey === 'summary:table');
+
+  assert.equal(snTable?.table?.headers.length, 3);
+  assert.equal(snTable?.table?.headers.includes('Lp.'), false);
+  assert.equal(snTable?.table?.rows[0]?.length, 3);
+
+  assert.equal(nnTable?.table?.headers.length, 3);
+  assert.equal(nnTable?.table?.headers.includes('Lp.'), false);
+  assert.equal(nnTable?.table?.rows[0]?.length, 3);
+
+  assert.equal(summaryTable?.table?.headers[0], 'Lp.');
+  assert.equal(summaryTable?.table?.rows[0]?.[0], '1');
+});
+
+test('telemechanics defaults to Szafa ze sterownikiem and explicitly distinguishes RTU and BTC variants', () => {
+  const nzOffer = createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 460/06/26');
+  const bekStation = createDefaultStation('stacja_bek', 0, 'ST-BEK');
+
+  assert.equal(DEFAULT_TELEMECHANICS_VARIANT, 'Szafa ze sterownikiem');
+  assert.equal(nzOffer.stations[0].telemechanika.wariant, 'Szafa ze sterownikiem');
+  assert.equal(bekStation.telemechanika.wariant, 'Szafa ze sterownikiem');
+  assert.equal(resolveTelemechanicsVariant(nzOffer.stations[0].telemechanika), 'Szafa ze sterownikiem');
+
+  const defaultBlocks = generateDocumentBlocksFromOffer(nzOffer);
+  const teleHeading = defaultBlocks.find((b) => b.sourceKey?.endsWith(':tele:heading'));
+  const teleBody = defaultBlocks.find((b) => b.sourceKey?.endsWith(':tele:body'));
+  assert.equal(teleHeading?.title?.includes('RTU'), false);
+  assert.ok(teleBody?.text?.includes('Szafa telemechaniki ze sterownikiem'));
+  assert.equal(teleBody?.text?.includes('RTU'), false);
+  assert.equal(teleBody?.text?.includes('BTC'), false);
+
+  const rtuSpec = applyTelemechanicsVariant(nzOffer.stations[0].telemechanika, 'RTU');
+  assert.equal(rtuSpec.wariant, 'RTU');
+  assert.ok(formatTelemechanicsDocumentText(rtuSpec).includes('RTU'));
+
+  const btcSpec = applyTelemechanicsVariant(rtuSpec, 'BTC');
+  assert.equal(btcSpec.wariant, 'BTC');
+  assert.ok(formatTelemechanicsDocumentText(btcSpec).includes('BTC'));
+  assert.equal(formatTelemechanicsDocumentText(btcSpec).includes('RTU'), false);
+
+  // Legacy offer with RTU7M migrates to RTU while preserving specific model
+  const legacyMigrated = migrateLegacyOffer({
+    id: 'legacy-rtu',
+    offer_type: 'stacja_nz',
+    numer_oferty: 'L. Dz. 10/01/26',
+    telemechanika: { wlaczone: true, sterownik: 'RTU7M' },
+  });
+  assert.equal(legacyMigrated.stations[0].telemechanika.wariant, 'RTU');
+  assert.equal(legacyMigrated.stations[0].telemechanika.sterownik, 'RTU7M');
+});
+
+test('default offer templates resolve per-type precedence over global and hydrate fresh offers', () => {
+  const sourceOffer = createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 500/06/26');
+  sourceOffer.osoba_zatwierdzajaca = 'Marek Testowy';
+  sourceOffer.osoba_zatwierdzajaca_email = 'mtestowy@grupaenco.pl';
+  sourceOffer.warunki_gwarancji = '60 miesięcy na obudowę';
+
+  const defaultTpl = prepareOfferAsDefaultTemplate(sourceOffer);
+  const templates = {
+    [GLOBAL_DEFAULT_TEMPLATE_KEY]: defaultTpl,
+    [getDefaultTemplateKeyForType('stacja_bek')]: {
+      ...defaultTpl,
+      offer_type: 'stacja_bek' as const,
+      osoba_zatwierdzajaca: 'Anna BEK',
+    },
+    'Regularny szablon': defaultTpl,
+  };
+
+  assert.equal(isDefaultTemplateKey(GLOBAL_DEFAULT_TEMPLATE_KEY), true);
+  assert.equal(isDefaultTemplateKey('Regularny szablon'), false);
+
+  const bekResolved = resolveDefaultOfferTemplate(templates, 'stacja_bek');
+  assert.equal(bekResolved?.scope, 'type');
+  assert.equal(bekResolved?.template.osoba_zatwierdzajaca, 'Anna BEK');
+
+  const nzResolved = resolveDefaultOfferTemplate(templates, 'stacja_nz');
+  assert.equal(nzResolved?.scope, 'global');
+
+  const newFromDefault = createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 505/06/26', nzResolved?.template);
+  assert.equal(newFromDefault.numer_oferty, 'L. Dz. 506/06/26');
+  assert.equal(newFromDefault.osoba_zatwierdzajaca, 'Marek Testowy');
+  assert.equal(newFromDefault.warunki_gwarancji, '60 miesięcy na obudowę');
+});
+
+

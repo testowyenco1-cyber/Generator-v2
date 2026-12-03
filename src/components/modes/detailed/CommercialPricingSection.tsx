@@ -4,8 +4,9 @@
  */
 
 import React from 'react';
+import { ShieldCheck, UserPlus } from 'lucide-react';
 import { ConstantLists } from '../../../domain/constants';
-import { StationItem, UnifiedOffer } from '../../../domain/types';
+import { AuthorizerRecord, StationItem, UnifiedOffer } from '../../../domain/types';
 import { computeBruttoStringFromNetto, computeOfferTotals, formatPLN } from '../../../domain/pricing';
 import EditableSelect from '../../common/EditableSelect';
 
@@ -13,18 +14,26 @@ interface CommercialPricingSectionProps {
   offer: UnifiedOffer;
   station: StationItem;
   constants: ConstantLists;
+  authorizers: AuthorizerRecord[];
   onAddConstant: (listKey: keyof ConstantLists, val: string) => void;
   onChangeOffer: (next: UnifiedOffer) => void;
   onChangeStation: (next: StationItem) => void;
+  onApplyAuthorizerToOffer: (authorizer: AuthorizerRecord) => void;
+  onSaveAuthorizerFromOffer: () => void;
+  onOpenAuthorizersDatabase: () => void;
 }
 
 export default function CommercialPricingSection({
   offer,
   station,
   constants,
+  authorizers,
   onAddConstant,
   onChangeOffer,
   onChangeStation,
+  onApplyAuthorizerToOffer,
+  onSaveAuthorizerFromOffer,
+  onOpenAuthorizersDatabase,
 }: CommercialPricingSectionProps) {
   const totals = computeOfferTotals(offer.stations);
 
@@ -203,9 +212,47 @@ export default function CommercialPricingSection({
 
       {/* Authorization */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-        <h3 className="border-b border-slate-100 pb-3 text-sm font-bold text-slate-900">
-          Autoryzacja oferty (ENCO)
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+          <h3 className="text-sm font-bold text-slate-900">
+            Autoryzacja oferty (ENCO)
+          </h3>
+          <div className="flex flex-wrap items-center gap-2">
+            {authorizers.length > 0 && (
+              <select
+                aria-label="Wybierz osobę autoryzującą z bazy"
+                value=""
+                onChange={(e) => {
+                  const found = authorizers.find((a) => a.id === e.target.value);
+                  if (found) onApplyAuthorizerToOffer(found);
+                }}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:border-[#004a99] focus:bg-white focus:outline-none max-w-[230px]"
+              >
+                <option value="">Wstaw osobę z bazy...</option>
+                {authorizers.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.imie_nazwisko}{a.stanowisko ? ` (${a.stanowisko})` : ''}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button
+              type="button"
+              onClick={onSaveAuthorizerFromOffer}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+            >
+              <UserPlus className="h-3.5 w-3.5 text-[#004a99]" />
+              <span>Zapisz osobę w bazie</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenAuthorizersDatabase}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 text-[#004a99]" />
+              <span>Baza ({authorizers.length})</span>
+            </button>
+          </div>
+        </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-4">
           <div>
             <label htmlFor="auth-osoba" className="mb-1 block text-xs font-semibold text-slate-700">

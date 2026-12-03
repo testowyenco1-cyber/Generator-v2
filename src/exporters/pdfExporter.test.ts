@@ -11,18 +11,20 @@ import { syncDocumentWithOffer } from '../domain/documentGenerator';
 
 test('computePdfTableColumnWidths assigns distinct widths to SN, NN, and Summary tables', () => {
   const snWidths = computePdfTableColumnWidths(
-    ['Lp.', 'Nazwa pola SN', 'Ilość', 'Wyposażenie i parametry aparatu'],
+    ['Nazwa pola SN', 'Ilość', 'Wyposażenie i parametry aparatu'],
     174
   );
-  assert.ok(snWidths[2] <= 20, `SN quantity col should be narrow, got ${snWidths[2]}`);
-  assert.ok(snWidths[3] >= 95, `SN equipment col should be wide, got ${snWidths[3]}`);
+  assert.equal(snWidths.length, 3);
+  assert.ok(snWidths[1] <= 22, `SN quantity col should be narrow, got ${snWidths[1]}`);
+  assert.ok(snWidths[2] >= 100, `SN equipment col should be wide, got ${snWidths[2]}`);
 
   const nnWidths = computePdfTableColumnWidths(
-    ['Lp.', 'Sekcja / Pole nN', 'Aparatura / Parametry', 'Ilość'],
+    ['Sekcja / Pole nN', 'Aparatura / Parametry', 'Ilość'],
     174
   );
-  assert.ok(nnWidths[2] >= 80, `NN Aparatura col should be wide, got ${nnWidths[2]}`);
-  assert.ok(nnWidths[3] <= 22, `NN quantity col should be narrow, got ${nnWidths[3]}`);
+  assert.equal(nnWidths.length, 3);
+  assert.ok(nnWidths[1] >= 90, `NN Aparatura col should be wide, got ${nnWidths[1]}`);
+  assert.ok(nnWidths[2] <= 23, `NN quantity col should be narrow, got ${nnWidths[2]}`);
 
   const summaryWidths = computePdfTableColumnWidths(
     ['Lp.', 'Pozycja / Oznaczenie stacji', 'Typ i wymiary', 'Wartość netto'],
@@ -44,8 +46,11 @@ test('buildOfferPdf produces a valid multi-page %PDF-1.x document', async () => 
   const summaryTable = synced.documentState.blocks.find((b) => b.sourceKey === 'summary:table');
   assert.equal(coverBlock?.cover?.summaryRows?.length ?? 0, 0);
   assert.equal(snTable?.table?.hideHeader, true);
+  assert.equal(snTable?.table?.headers.length, 3);
   assert.equal(nnTable?.table?.hideHeader, true);
+  assert.equal(nnTable?.table?.headers.length, 3);
   assert.notEqual(summaryTable?.table?.hideHeader, true);
+  assert.equal(summaryTable?.table?.headers[0], 'Lp.');
 
   const result = await buildOfferPdf(synced);
   assert.ok(result.pageCount >= 2, 'Should generate multi-page PDF with specs starting on page 1');

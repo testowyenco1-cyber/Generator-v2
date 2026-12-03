@@ -41,10 +41,28 @@ export default function LiveDocumentEditor({
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>(null);
   const [editingBlockId, setEditingBlockId] = useState<string | null>(null);
   const [pageCount, setPageCount] = useState(1);
+  const [activeNavStationId, setActiveNavStationId] = useState<string>(
+    () => offer.stations?.[0]?.id || ''
+  );
   const imageInputRef = useRef<HTMLInputElement>(null);
   const { confirm, toast } = useDialog();
 
   const blocks = offer.documentState?.blocks || [];
+  const stations = offer.stations || [];
+  const currentNavStation =
+    stations.find((s) => s.id === activeNavStationId) || stations[0] || null;
+
+  const jumpToBlockBySourceKey = (sourceKey: string) => {
+    const targetBlock = blocks.find((b) => b.sourceKey === sourceKey);
+    if (!targetBlock) return;
+    setSelectedBlockId(targetBlock.id);
+    const el = document.querySelector(
+      `[data-live-block-id="${targetBlock.id}"]`
+    ) as HTMLElement | null;
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
 
   const updateBlock = (blockId: string, updater: (blk: DocumentBlock) => DocumentBlock) => {
     const nextBlocks = blocks.map((b) => (b.id === blockId ? updater(b) : b));
@@ -830,6 +848,70 @@ export default function LiveDocumentEditor({
             </button>
           </div>
         </div>
+
+        {/* Persistent Offer Position & Section Quick-Jump Navigation */}
+        <nav
+          aria-label="Szybka nawigacja po sekcjach dokumentu"
+          data-testid="live-doc-nav-bar"
+          className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2 text-xs"
+        >
+          {stations.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1 pr-2 border-r border-slate-200">
+              <span className="text-[11px] font-semibold text-slate-400 mr-1">Pozycje:</span>
+              {stations.map((st, idx) => {
+                const isActive = currentNavStation?.id === st.id;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveNavStationId(st.id);
+                      jumpToBlockBySourceKey(`station:${st.id}:banner`);
+                    }}
+                    className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                      isActive
+                        ? 'bg-[#004a99] text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {idx + 1}. {st.post_temat || `Stacja ${idx + 1}`}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-1">
+            {[
+              { label: 'Strona główna', key: 'cover' },
+              ...(currentNavStation
+                ? [
+                    { label: 'Obudowa', key: `station:${currentNavStation.id}:building:heading` },
+                    { label: 'SN', key: `station:${currentNavStation.id}:sn:heading` },
+                    { label: 'nN', key: `station:${currentNavStation.id}:nn:heading` },
+                    { label: 'Pomiar', key: `station:${currentNavStation.id}:metering:heading` },
+                    { label: 'Telemechanika', key: `station:${currentNavStation.id}:tele:heading` },
+                    { label: 'Mosty', key: `station:${currentNavStation.id}:cables:heading` },
+                    { label: 'Zakres', key: `station:${currentNavStation.id}:extras:heading` },
+                  ]
+                : []),
+              { label: 'Zestawienie', key: 'summary:heading' },
+              { label: 'OWH', key: 'closing:owh' },
+              { label: 'Autoryzacja', key: 'closing:auth' },
+            ]
+              .filter((item) => blocks.some((b) => b.sourceKey === item.key))
+              .map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => jumpToBlockBySourceKey(item.key)}
+                  className="rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:border-[#004a99] hover:text-[#004a99] transition-colors whitespace-nowrap"
+                >
+                  {item.label}
+                </button>
+              ))}
+          </div>
+        </nav>
 
         {/* Selected Block Controls Strip (pinned in toolbar, zero layout shift on A4 sheet) */}
         {selectedBlock && (

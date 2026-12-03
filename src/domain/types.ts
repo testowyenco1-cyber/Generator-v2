@@ -74,9 +74,9 @@ export interface CustomLvPoint {
 
 export interface LvSwitchgearSpec {
   ilosc_pol: string;
-  typ_pola_odplywowego?: string;
   rozlacznik_zasilajacy: '1250A' | '1600A' | 'Inny' | string;
   rozlacznik_niestandardowy_opis: string;
+  typ_pola_odplywowego?: string;
   przydzial_630a: string;
   przydzial_400a: string;
   technologia_smart: boolean;
@@ -86,6 +86,7 @@ export interface LvSwitchgearSpec {
 
 export interface TelemechanicsSpec {
   wlaczone: boolean;
+  wariant?: 'Szafa ze sterownikiem' | 'RTU' | 'BTC' | string;
   sterownik: string;
   sensory: string;
 }
@@ -290,6 +291,61 @@ export interface UnifiedOffer {
   stations: StationItem[];
   documentState: OfferDocumentState;
   updatedAt?: string;
+}
+
+export interface ClientRecord {
+  id: string;
+  nazwa: string;
+  adres: string;
+  miejscowosc_kod: string;
+  nip?: string;
+  osoba_kontaktowa: string;
+  stanowisko?: string;
+  telefon: string;
+  email: string;
+  notatki?: string;
+  updatedAt?: string;
+}
+
+export interface AuthorizerRecord {
+  id: string;
+  imie_nazwisko: string;
+  stanowisko: string;
+  telefon: string;
+  email: string;
+  notatki?: string;
+  updatedAt?: string;
+}
+
+export interface StorageFileEntry {
+  key: 'constants' | 'clients' | 'authorizers' | 'offers' | 'templates';
+  label: string;
+  description: string;
+  filePath: string;
+  relativePath: string;
+  exists: boolean;
+  recordCount: number;
+  sizeBytes: number;
+  updatedAt: string | null;
+}
+
+export interface StorageInfoResponse {
+  dataDir: string;
+  databasesDir: string;
+  offersDir: string;
+  envSource: 'ENCO_DATA_DIR' | 'DATA_DIR' | 'default';
+  isExternalDir: boolean;
+  files: StorageFileEntry[];
+}
+
+export interface FullBackupPayload {
+  schemaVersion: 1;
+  exportedAt: string;
+  constants: Record<string, string[]>;
+  clients: ClientRecord[];
+  authorizers: AuthorizerRecord[];
+  templates: Record<string, UnifiedOffer>;
+  offers: UnifiedOffer[];
 }
 
 export const DEFAULT_MV_POLES: MvPole[] = [

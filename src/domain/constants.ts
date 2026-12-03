@@ -104,10 +104,12 @@ export const DEFAULT_CONSTANT_LISTS: ConstantLists = {
     'wentylatory nawiewno-wywiewne z autouruchomieniem',
   ],
   typy_telemechaniki: [
+    'Szafa ze sterownikiem',
+    'RTU',
+    'BTC',
     'RTU7M',
     'RTU-X',
     'Sterownik Telkom',
-    'RTU7M + sensor prądu fazowego i napięcia',
     'brak telemechaniki',
   ],
   typy_polaczen_kablowych: [
@@ -137,10 +139,13 @@ export const DEFAULT_CONSTANT_LISTS: ConstantLists = {
     'Innych, niewymienionych w ofercie elementów',
   ],
   typy_aparatow_nn: [
+    'ARS2 400A',
+    'ARS2 Smart Pro 400A',
+    'AR3 630A',
+    'ARS3 Smart Pro 630A',
     'ARS3 Smart pro 630A z sygnalizacją przepalenia wkładki bezpiecznikowej',
     'ARS2 Smart pro 400A z sygnalizacją przepalenia wkładki bezpiecznikowej',
     'ARS3 630A',
-    'ARS2 400A',
     'NSL2 400A',
     'NSL3 630A',
   ],

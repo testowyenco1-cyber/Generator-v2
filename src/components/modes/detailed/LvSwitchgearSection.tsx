@@ -8,13 +8,17 @@ import { Plus, Sparkles, Trash2 } from 'lucide-react';
 import { ConstantLists } from '../../../domain/constants';
 import { LvPole, LvSwitchgearSpec, StationItem } from '../../../domain/types';
 import { makeId } from '../../../domain/migration';
-import EditableSelect from '../../common/EditableSelect';
 import {
-  DEFAULT_LV_OUTGOING_FIELD_TYPE,
-  formatOutgoingLvPoleCount,
-  getLvOutgoingFieldType,
-  getLvOutgoingPoleCount,
-} from '../../../domain/switchgearCounts';
+  applyLvOutgoingVariant,
+  countLvOutgoingPoles,
+  DEFAULT_LV_OUTGOING_VARIANT,
+  getLvOutgoingVariantDisplay,
+  isCanonicalLvVariant,
+  isLvOutgoingPole,
+  LV_OUTGOING_VARIANTS,
+  syncLvOutgoingWithCount,
+} from '../../../domain/switchgear';
+import EditableSelect from '../../common/EditableSelect';
 
 interface LvSwitchgearSectionProps {
   station: StationItem;
@@ -40,36 +44,39 @@ export default function LvSwitchgearSection({
     });
   };
 
-  const updatePole = (poleId: string, patch: Partial<LvPole>) => {
-    const currentPole = nn.pola.find((pole) => pole.id === poleId);
-    const isOutgoingPole = /odpływ|odplyw/i.test(currentPole?.nazwa || '');
+  const applyNextPoles = (nextPola: LvPole[]) => {
+    const outgoingCount = countLvOutgoingPoles(nextPola);
+    const hasOutgoing = nextPola.some(isLvOutgoingPole);
     updateNn({
-      pola: nn.pola.map((p) => (p.id === poleId ? { ...p, ...patch } : p)),
-      ...(isOutgoingPole && typeof patch.parametry === 'string'
-        ? { typ_pola_odplywowego: patch.parametry }
-        : {}),
+      pola: nextPola,
+      ...(hasOutgoing ? { ilosc_pol: String(outgoingCount) } : {}),
     });
+  };
+
+  const updatePole = (poleId: string, patch: Partial<LvPole>) => {
+    applyNextPoles(nn.pola.map((p) => (p.id === poleId ? { ...p, ...patch } : p)));
   };
 
   const addPole = () => {
-    updateNn({
-      pola: [
-        ...nn.pola,
-        {
-          id: makeId('nn-pole'),
-          nazwa: 'Pola odpływowe',
-          parametry: getLvOutgoingFieldType(nn) || DEFAULT_LV_OUTGOING_FIELD_TYPE,
-          ilosc: '1',
-        },
-      ],
-    });
+    applyNextPoles([
+      ...nn.pola,
+      {
+        id: makeId('nn-pole'),
+        nazwa: 'Pola odpływowe (bez wkładek bezpiecznikowych)',
+        parametry: nn.typ_pola_odplywowego || DEFAULT_LV_OUTGOING_VARIANT,
+        ilosc: '1',
+      },
+    ]);
   };
 
   const removePole = (poleId: string) => {
-    updateNn({
-      pola: nn.pola.filter((p) => p.id !== poleId),
-    });
+    applyNextPoles(nn.pola.filter((p) => p.id !== poleId));
   };
+
+  const outgoingPolesCount = countLvOutgoingPoles(nn.pola);
+  const currentVariantDisplay = getLvOutgoingVariantDisplay(nn);
+  const hasLegacyVariant =
+    Boolean(currentVariantDisplay) && !isCanonicalLvVariant(currentVariantDisplay);
 
   return (
     <div className="space-y-6">
@@ -95,18 +102,53 @@ export default function LvSwitchgearSection({
 
         {!station.pomin_rozdzielnice_NN && (
           <>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-4">
               <div>
                 <label htmlFor="nn-ilosc" className="mb-1 block text-xs font-semibold text-slate-700">
-                  Ilość pól nN
+                  Ilość pól odpływowych nN
                 </label>
                 <input
                   id="nn-ilosc"
                   type="text"
                   value={nn.ilosc_pol}
-                  onChange={(e) => updateNn({ ilosc_pol: e.target.value })}
+                  onChange={(e) =>
+                    onChangeStation({
+                      ...station,
+                      rozdzielnica_nn: syncLvOutgoingWithCount(nn, e.target.value),
+                    })
+                  }
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm tabular-nums focus:border-[#004a99] focus:outline-none"
                 />
+              </div>
+              <div>
+                <label
+                  htmlFor="nn-typ-odplywu"
+                  className="mb-1 block text-xs font-semibold text-slate-700"
+                >
+                  Typ pola odpływowego (NN)
+                </label>
+                <select
+                  id="nn-typ-odplywu"
+                  value={currentVariantDisplay}
+                  onChange={(e) =>
+                    onChangeStation({
+                      ...station,
+                      rozdzielnica_nn: applyLvOutgoingVariant(nn, e.target.value),
+                    })
+                  }
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-[#004a99] focus:outline-none"
+                >
+                  {hasLegacyVariant && (
+                    <option value={currentVariantDisplay}>
+                      {currentVariantDisplay} (dotychczasowy)
+                    </option>
+                  )}
+                  {LV_OUTGOING_VARIANTS.map((variant) => (
+                    <option key={variant} value={variant}>
+                      {variant}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label htmlFor="nn-rozl" className="mb-1 block text-xs font-semibold text-slate-700">
@@ -140,8 +182,14 @@ export default function LvSwitchgearSection({
             {/* Dynamic LV Poles */}
             <div className="space-y-2.5 border-t border-slate-100 pt-4">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wide text-slate-600">
-                  Pola odpływowe ({formatOutgoingLvPoleCount(getLvOutgoingPoleCount(nn))})
+                <span
+                  data-testid="nn-outgoing-poles-counter"
+                  className="text-xs font-bold uppercase tracking-wide text-slate-600"
+                >
+                  Sekcje i pola nN — pola odpływowe: {outgoingPolesCount}{' '}
+                  <span className="font-normal normal-case text-slate-500">
+                    (sekcji w tabeli: {nn.pola.length})
+                  </span>
                 </span>
                 <button
                   type="button"

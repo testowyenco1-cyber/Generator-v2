@@ -7,6 +7,12 @@ import React from 'react';
 import { Sparkles } from 'lucide-react';
 import { ConstantLists } from '../../../domain/constants';
 import { StationItem } from '../../../domain/types';
+import {
+  applyTelemechanicsVariant,
+  resolveTelemechanicsVariant,
+  TELEMECHANICS_VARIANTS,
+  TELEMECHANICS_VARIANT_DESCRIPTIONS,
+} from '../../../domain/telemechanics';
 import EditableSelect from '../../common/EditableSelect';
 
 interface TeleCablesSectionProps {
@@ -26,6 +32,7 @@ export default function TeleCablesSection({
 }: TeleCablesSectionProps) {
   const tele = station.telemechanika;
   const kable = station.polaczenia_kablowe;
+  const currentVariant = resolveTelemechanicsVariant(tele);
 
   const toggleChecklist = (
     field: 'dodatkowe_elementy' | 'dostawa_nie_obejmuje',
@@ -49,7 +56,7 @@ export default function TeleCablesSection({
       {/* Telemechanics */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-          <h3 className="text-sm font-bold text-slate-900">05 — Telemechanika i telemetria (RTU)</h3>
+          <h3 className="text-sm font-bold text-slate-900">05 — Telemechanika i telemetria</h3>
           <div className="flex items-center gap-4">
             <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
               <input
@@ -70,55 +77,113 @@ export default function TeleCablesSection({
         </div>
 
         {!station.pomin_telemechanike && tele.wlaczone && (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <EditableSelect
-              label="Sterownik / RTU"
-              value={tele.sterownik}
-              onChange={(val) =>
-                onChangeStation({
-                  ...station,
-                  telemechanika: { ...tele, sterownik: val },
-                })
-              }
-              listKey="typy_telemechaniki"
-              constants={constants}
-              onAddConstant={onAddConstant}
-            />
+          <div className="space-y-4">
             <div>
-              <div className="mb-1 flex items-center justify-between">
-                <label htmlFor="tele-sensory" className="text-xs font-semibold text-slate-700">
-                  Sensory i wyposażenie telemetrii
-                </label>
-                {onAiEnhance && tele.sensory?.trim() && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onAiEnhance(tele.sensory, 'Opis telemechaniki RTU i sensorów', (val) =>
-                        onChangeStation({
-                          ...station,
-                          telemechanika: { ...tele, sensory: val },
-                        })
-                      )
-                    }
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#004a99] hover:underline"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    <span>Ulepsz z AI</span>
-                  </button>
-                )}
+              <div className="mb-2 text-xs font-semibold text-slate-700">
+                Wariant rozwiązania telemechaniki
               </div>
-              <textarea
-                id="tele-sensory"
-                rows={2}
-                value={tele.sensory}
-                onChange={(e) =>
-                  onChangeStation({
-                    ...station,
-                    telemechanika: { ...tele, sensory: e.target.value },
-                  })
-                }
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                {TELEMECHANICS_VARIANTS.map((variant) => {
+                  const selected = currentVariant === variant;
+                  return (
+                    <label
+                      key={variant}
+                      className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition-colors ${
+                        selected
+                          ? 'border-[#004a99] bg-blue-50/50'
+                          : 'border-slate-200 bg-white hover:bg-slate-50'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name={`tele-variant-${station.id}`}
+                        checked={selected}
+                        onChange={() =>
+                          onChangeStation({
+                            ...station,
+                            telemechanika: applyTelemechanicsVariant(tele, variant),
+                          })
+                        }
+                        className="mt-0.5 h-4 w-4 text-[#004a99]"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-slate-900">{variant}</div>
+                        <div className="mt-0.5 text-[11px] leading-snug text-slate-500">
+                          {TELEMECHANICS_VARIANT_DESCRIPTIONS[variant]}
+                        </div>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {currentVariant === 'Szafa ze sterownikiem' ? (
+                <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700">
+                  <div className="font-semibold text-slate-900">
+                    Szafa ze sterownikiem (wariant ogólny)
+                  </div>
+                  <p className="mt-1 leading-relaxed text-slate-600">
+                    Konkretny typ rozwiązania (np. RTU, BTC lub inny sterownik) pozostaje otwarty do uzgodnienia na etapie realizacji projektu.
+                  </p>
+                </div>
+              ) : (
+                <EditableSelect
+                  label={
+                    currentVariant === 'RTU'
+                      ? 'Konfiguracja / model RTU'
+                      : 'Konfiguracja / model BTC'
+                  }
+                  value={tele.sterownik}
+                  onChange={(val) =>
+                    onChangeStation({
+                      ...station,
+                      telemechanika: { ...tele, wariant: currentVariant, sterownik: val },
+                    })
+                  }
+                  listKey="typy_telemechaniki"
+                  constants={constants}
+                  onAddConstant={onAddConstant}
+                />
+              )}
+
+              <div>
+                <div className="mb-1 flex items-center justify-between">
+                  <label htmlFor="tele-sensory" className="text-xs font-semibold text-slate-700">
+                    Sensory i wyposażenie telemetrii
+                  </label>
+                  {onAiEnhance && tele.sensory?.trim() && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onAiEnhance(tele.sensory, 'Opis telemechaniki i sensorów telemetrycznych', (val) =>
+                          onChangeStation({
+                            ...station,
+                            telemechanika: { ...tele, sensory: val },
+                          })
+                        )
+                      }
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#004a99] hover:underline"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <span>Ulepsz z AI</span>
+                    </button>
+                  )}
+                </div>
+                <textarea
+                  id="tele-sensory"
+                  rows={2}
+                  value={tele.sensory}
+                  onChange={(e) =>
+                    onChangeStation({
+                      ...station,
+                      telemechanika: { ...tele, sensory: e.target.value },
+                    })
+                  }
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
             </div>
           </div>
         )}

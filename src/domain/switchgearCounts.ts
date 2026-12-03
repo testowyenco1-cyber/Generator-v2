@@ -124,7 +124,7 @@ function withOutgoingConfiguration(
     ...spec,
     ilosc_pol: enteredValue,
     typ_pola_odplywowego: fieldType,
-    pola,
+    pola: poles,
   };
 }
 

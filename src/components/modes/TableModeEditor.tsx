@@ -4,34 +4,48 @@
  */
 
 import React from 'react';
-import { ArrowRight, Copy, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, Copy, Plus, Star, Trash2, Users } from 'lucide-react';
 import { ConstantLists } from '../../domain/constants';
-import { StationItem, StationTemplateType, UnifiedOffer } from '../../domain/types';
+import { ClientRecord, StationItem, StationTemplateType, UnifiedOffer } from '../../domain/types';
 import { computeBruttoStringFromNetto, computeOfferTotals, formatPLN } from '../../domain/pricing';
 import { createDefaultStation, makeId } from '../../domain/migration';
 import { buildDefaultOfferSubjectLine } from '../../domain/documentGenerator';
 import {
-  DEFAULT_LV_OUTGOING_FIELD_TYPES,
-  getLvOutgoingFieldType,
-  getLvOutgoingPoleCount,
-  updateLvOutgoingFieldType,
-  updateLvOutgoingPoleCount,
-  updateMvTotalPoleCount,
-} from '../../domain/switchgearCounts';
+  applyLvOutgoingVariant,
+  getLvOutgoingVariantDisplay,
+  isCanonicalLvVariant,
+  LV_OUTGOING_VARIANTS,
+  syncLvOutgoingWithCount,
+  syncMvPolesWithTotalCount,
+} from '../../domain/switchgear';
+import {
+  applyTelemechanicsVariant,
+  resolveTelemechanicsVariant,
+  TELEMECHANICS_VARIANTS,
+  TelemechanicsVariant,
+} from '../../domain/telemechanics';
 import { useDialog } from '../ui/DialogProvider';
 
 interface TableModeEditorProps {
   offer: UnifiedOffer;
   constants: ConstantLists;
+  clients: ClientRecord[];
   onChangeOffer: (next: UnifiedOffer) => void;
   onOpenDetailedStation: (stationId: string) => void;
+  onOpenClientsDatabase: () => void;
+  onApplyClientToOffer: (client: ClientRecord) => void;
+  onOpenSaveDefaultModal: () => void;
 }
 
 export default function TableModeEditor({
   offer,
   constants,
+  clients,
   onChangeOffer,
   onOpenDetailedStation,
+  onOpenClientsDatabase,
+  onApplyClientToOffer,
+  onOpenSaveDefaultModal,
 }: TableModeEditorProps) {
   const { confirm, toast } = useDialog();
   const stations = offer.stations || [];
@@ -108,6 +122,14 @@ export default function TableModeEditor({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={onOpenSaveDefaultModal}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#004a99]/30 bg-blue-50/70 px-3 py-1.5 text-xs font-semibold text-[#004a99] hover:bg-blue-100 transition-colors whitespace-nowrap"
+            >
+              <Star className="h-3.5 w-3.5" />
+              <span>Zapisz jako domyślną</span>
+            </button>
+            <button
+              type="button"
               onClick={() => handleAddStation('stacja_nz')}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#004a99] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#003773] transition-colors whitespace-nowrap"
             >
@@ -148,16 +170,46 @@ export default function TableModeEditor({
             />
           </div>
           <div>
-            <label htmlFor="table-client-name" className="mb-1 block text-xs font-semibold text-slate-600">
-              Zamawiający / Klient
-            </label>
-            <input
-              id="table-client-name"
-              type="text"
-              value={offer.klient_nazwa}
-              onChange={(e) => onChangeOffer({ ...offer, klient_nazwa: e.target.value })}
-              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-900 focus:border-[#004a99] focus:outline-none"
-            />
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label htmlFor="table-client-name" className="block text-xs font-semibold text-slate-600">
+                Zamawiający / Klient
+              </label>
+              <button
+                type="button"
+                onClick={onOpenClientsDatabase}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#004a99] hover:underline"
+              >
+                <Users className="h-3 w-3" />
+                <span>Baza ({clients.length})</span>
+              </button>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                id="table-client-name"
+                type="text"
+                value={offer.klient_nazwa}
+                onChange={(e) => onChangeOffer({ ...offer, klient_nazwa: e.target.value })}
+                className="min-w-0 flex-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-900 focus:border-[#004a99] focus:outline-none"
+              />
+              {clients.length > 0 && (
+                <select
+                  aria-label="Wybierz klienta z bazy"
+                  value=""
+                  onChange={(e) => {
+                    const found = clients.find((c) => c.id === e.target.value);
+                    if (found) onApplyClientToOffer(found);
+                  }}
+                  className="w-28 shrink-0 rounded-lg border border-slate-300 bg-slate-50 px-2 py-1.5 text-xs text-slate-700 focus:border-[#004a99] focus:bg-white focus:outline-none"
+                >
+                  <option value="">Z bazy...</option>
+                  {clients.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nazwa}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
           </div>
           <div>
             <label htmlFor="table-offer-date" className="mb-1 block text-xs font-semibold text-slate-600">
@@ -195,22 +247,22 @@ export default function TableModeEditor({
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
         <table
           data-testid="stations-quick-table"
-          className="w-full min-w-[1100px] border-collapse text-left text-xs"
+          className="w-full min-w-[1140px] border-collapse text-left text-xs"
         >
           <thead>
             <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
-              <th className="px-2 py-2.5 w-8 text-center">Lp.</th>
-              <th className="px-2 py-2.5 min-w-[120px]">Nazwa stacji</th>
-              <th className="px-2 py-2.5 w-[96px]">Typ obudowy</th>
-              <th className="px-2 py-2.5 w-[150px]">Rozmiar [m]</th>
-              <th className="px-2 py-2.5 w-[115px]">Rozdzielnica SN</th>
-              <th className="px-2 py-2.5 w-[76px]">Pola SN</th>
-              <th className="px-2 py-2.5 w-[84px] text-center">Rozdz. NN</th>
-              <th className="px-2 py-2.5 w-[76px]">Pola NN</th>
-              <th className="px-2 py-2.5 w-[170px]">Typ pola odpływowego</th>
-              <th className="px-2 py-2.5 w-[86px] text-center">Telemech.</th>
-              <th className="px-2 py-2.5 w-[96px] text-right">Netto [PLN]</th>
-              <th className="px-2 py-2.5 w-[138px] text-right">Akcje</th>
+              <th className="px-1.5 py-2.5 w-7 text-center">Lp.</th>
+              <th className="px-1.5 py-2.5 min-w-[110px]">Nazwa stacji</th>
+              <th className="px-1.5 py-2.5 w-[84px]">Typ obudowy</th>
+              <th className="px-1.5 py-2.5 w-[138px]">Rozmiar [m]</th>
+              <th className="px-1.5 py-2.5 w-[96px]">Rozdzielnica SN</th>
+              <th className="px-1.5 py-2.5 w-[64px]">Pola SN</th>
+              <th className="px-1.5 py-2.5 w-[72px] text-center">Rozdz. NN</th>
+              <th className="px-1.5 py-2.5 w-[62px]">Pola NN</th>
+              <th className="px-1.5 py-2.5 w-[166px]">Typ pola NN</th>
+              <th className="px-1.5 py-2.5 w-[166px]">Telemechanika</th>
+              <th className="px-1.5 py-2.5 w-[86px] text-right">Netto [PLN]</th>
+              <th className="px-2 py-2.5 w-[118px] text-right">Akcje</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
@@ -219,6 +271,9 @@ export default function TableModeEditor({
                 st.pomin_budynek_stacji || st.budynek?.typ_budynku === 'komponenty';
               const nnActive = !st.pomin_rozdzielnice_NN;
               const teleActive = !st.pomin_telemechanike && Boolean(st.telemechanika?.wlaczone);
+              const currentNnVariant = getLvOutgoingVariantDisplay(st.rozdzielnica_nn);
+              const hasLegacyNnVariant =
+                Boolean(currentNnVariant) && !isCanonicalLvVariant(currentNnVariant);
 
               return (
                 <tr key={st.id} className="hover:bg-slate-50/70 transition-colors">
@@ -355,7 +410,7 @@ export default function TableModeEditor({
                       onChange={(e) =>
                         updateStation(st.id, (prev) => ({
                           ...prev,
-                          rozdzielnica_sn: updateMvTotalPoleCount(
+                          rozdzielnica_sn: syncMvPolesWithTotalCount(
                             prev.rozdzielnica_sn,
                             e.target.value
                           ),
@@ -391,14 +446,13 @@ export default function TableModeEditor({
                   <td className="px-2 py-2">
                     <input
                       type="text"
-                      inputMode="numeric"
-                      aria-label={`Liczba pól odpływowych NN ${st.post_temat}`}
+                      aria-label={`Ilość pól NN ${st.post_temat}`}
                       disabled={!nnActive}
                       value={nnActive ? st.rozdzielnica_nn.ilosc_pol : '—'}
                       onChange={(e) =>
                         updateStation(st.id, (prev) => ({
                           ...prev,
-                          rozdzielnica_nn: updateLvOutgoingPoleCount(
+                          rozdzielnica_nn: syncLvOutgoingWithCount(
                             prev.rozdzielnica_nn,
                             e.target.value
                           ),
@@ -414,61 +468,70 @@ export default function TableModeEditor({
                     <select
                       aria-label={`Typ pola odpływowego NN ${st.post_temat}`}
                       disabled={!nnActive}
-                      value={getLvOutgoingFieldType(st.rozdzielnica_nn)}
+                      value={nnActive ? currentNnVariant : ''}
                       onChange={(e) =>
                         updateStation(st.id, (prev) => ({
                           ...prev,
-                          rozdzielnica_nn: updateLvOutgoingFieldType(
+                          rozdzielnica_nn: applyLvOutgoingVariant(
                             prev.rozdzielnica_nn,
                             e.target.value
                           ),
                         }))
                       }
-                      className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900 focus:border-[#004a99] focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                      className="w-full rounded-md border border-slate-300 bg-white px-1.5 py-1.5 text-xs text-slate-900 focus:border-[#004a99] focus:outline-none disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400"
                     >
-                      {DEFAULT_LV_OUTGOING_FIELD_TYPES.map((option) => (
-                        <option key={option} value={option}>
-                          {option}
+                      {!nnActive && <option value="">—</option>}
+                      {nnActive && hasLegacyNnVariant && (
+                        <option value={currentNnVariant}>
+                          {currentNnVariant} (dotychczasowy)
+                        </option>
+                      )}
+                      {LV_OUTGOING_VARIANTS.map((variant) => (
+                        <option key={variant} value={variant}>
+                          {variant}
                         </option>
                       ))}
-                      {getLvOutgoingFieldType(st.rozdzielnica_nn) &&
-                        !DEFAULT_LV_OUTGOING_FIELD_TYPES.includes(
-                          getLvOutgoingFieldType(st.rozdzielnica_nn) as (typeof DEFAULT_LV_OUTGOING_FIELD_TYPES)[number]
-                        ) && (
-                          <option value={getLvOutgoingFieldType(st.rozdzielnica_nn)}>
-                            {getLvOutgoingFieldType(st.rozdzielnica_nn)} (zapisany wariant)
-                          </option>
-                        )}
                     </select>
                   </td>
 
-                  {/* Telemechanika TAK/NIE */}
-                  <td className="px-2 py-2 text-center">
-                    <button
-                      type="button"
-                      aria-label={`Telemechanika ${st.post_temat}: ${teleActive ? 'TAK' : 'NIE'}`}
-                      onClick={() =>
+                  {/* Telemechanika — wariant lub wyłączona */}
+                  <td className="px-1.5 py-2">
+                    <select
+                      aria-label={`Telemechanika ${st.post_temat}`}
+                      value={teleActive ? resolveTelemechanicsVariant(st.telemechanika) : 'NIE'}
+                      onChange={(e) => {
+                        const val = e.target.value;
                         updateStation(st.id, (prev) => {
-                          const nextVal = !(!prev.pomin_telemechanike && prev.telemechanika.wlaczone);
+                          if (val === 'NIE') {
+                            return {
+                              ...prev,
+                              pomin_telemechanike: true,
+                              telemechanika: { ...prev.telemechanika, wlaczone: false },
+                            };
+                          }
                           return {
                             ...prev,
-                            pomin_telemechanike: !nextVal,
-                            telemechanika: {
-                              ...prev.telemechanika,
-                              wlaczone: nextVal,
-                              sterownik: prev.telemechanika.sterownik || 'RTU7M',
-                            },
+                            pomin_telemechanike: false,
+                            telemechanika: applyTelemechanicsVariant(
+                              prev.telemechanika,
+                              val as TelemechanicsVariant
+                            ),
                           };
-                        })
-                      }
-                      className={`inline-flex w-16 items-center justify-center rounded-md border px-2 py-1.5 text-xs font-semibold transition-colors ${
+                        });
+                      }}
+                      className={`w-full rounded-md border px-1.5 py-1.5 text-xs focus:border-[#004a99] focus:outline-none ${
                         teleActive
-                          ? 'border-[#004a99] bg-blue-50 text-[#004a99]'
+                          ? 'border-slate-300 bg-white font-medium text-slate-900'
                           : 'border-slate-200 bg-slate-100 text-slate-500'
                       }`}
                     >
-                      {teleActive ? 'TAK' : 'NIE'}
-                    </button>
+                      {TELEMECHANICS_VARIANTS.map((variant) => (
+                        <option key={variant} value={variant}>
+                          {variant}
+                        </option>
+                      ))}
+                      <option value="NIE">NIE (brak)</option>
+                    </select>
                   </td>
 
                   {/* Cena netto */}

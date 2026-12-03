@@ -10,12 +10,16 @@ import {
   Download,
   FilePlus2,
   FolderOpen,
+  HardDrive,
   Search,
+  ShieldCheck,
   Trash2,
   Upload,
+  Users,
 } from 'lucide-react';
 import { StationTemplateType, UnifiedOffer } from '../../domain/types';
 import { sortOffersNewestFirst } from '../../domain/numbering';
+import { isDefaultTemplateKey, resolveDefaultOfferTemplate } from '../../domain/defaults';
 import { useDialog } from '../ui/DialogProvider';
 
 interface OffersSidebarProps {
@@ -28,6 +32,11 @@ interface OffersSidebarProps {
   onDeleteOffer: (offer: UnifiedOffer) => void;
   onImportOffers: (rawOffers: any[]) => void;
   onOpenDictionaries: () => void;
+  onOpenClientsDatabase: () => void;
+  onOpenAuthorizersDatabase: () => void;
+  onOpenStorageBackup: () => void;
+  clientsCount: number;
+  authorizersCount: number;
   onDeleteTemplate?: (key: string) => void;
 }
 
@@ -41,6 +50,11 @@ export default function OffersSidebar({
   onDeleteOffer,
   onImportOffers,
   onOpenDictionaries,
+  onOpenClientsDatabase,
+  onOpenAuthorizersDatabase,
+  onOpenStorageBackup,
+  clientsCount,
+  authorizersCount,
   onDeleteTemplate,
 }: OffersSidebarProps) {
   const [search, setSearch] = useState('');
@@ -68,7 +82,10 @@ export default function OffersSidebar({
     });
   }, [offers, search]);
 
-  const templateKeys = Object.keys(templates || {});
+  const templateKeys = Object.keys(templates || {}).filter((k) => !isDefaultTemplateKey(k));
+  const nzDefault = resolveDefaultOfferTemplate(templates, 'stacja_nz');
+  const bekDefault = resolveDefaultOfferTemplate(templates, 'stacja_bek');
+  const compDefault = resolveDefaultOfferTemplate(templates, 'komponenty');
 
   const handleExportJson = () => {
     const blob = new Blob([JSON.stringify(offers, null, 2)], { type: 'application/json' });
@@ -130,9 +147,14 @@ export default function OffersSidebar({
                   setNewMenuOpen(false);
                   onCreateOffer('stacja_nz');
                 }}
-                className="flex w-full items-center justify-between px-3 py-2 text-left text-sm text-slate-800 hover:bg-slate-50"
+                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm text-slate-800 hover:bg-slate-50"
               >
                 <span>Stacja transformatorowa NZ</span>
+                {nzDefault && (
+                  <span className="shrink-0 text-[10px] font-semibold text-[#004a99]">
+                    Domyślna
+                  </span>
+                )}
               </button>
               <button
                 type="button"
@@ -140,9 +162,14 @@ export default function OffersSidebar({
                   setNewMenuOpen(false);
                   onCreateOffer('stacja_bek');
                 }}
-                className="flex w-full items-center justify-between px-3 py-2 text-left text-sm text-slate-800 hover:bg-slate-50"
+                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm text-slate-800 hover:bg-slate-50"
               >
                 <span>Stacja transformatorowa BEK</span>
+                {bekDefault && (
+                  <span className="shrink-0 text-[10px] font-semibold text-[#004a99]">
+                    Domyślna
+                  </span>
+                )}
               </button>
               <button
                 type="button"
@@ -150,9 +177,14 @@ export default function OffersSidebar({
                   setNewMenuOpen(false);
                   onCreateOffer('komponenty');
                 }}
-                className="flex w-full items-center justify-between px-3 py-2 text-left text-sm text-slate-800 hover:bg-slate-50"
+                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm text-slate-800 hover:bg-slate-50"
               >
                 <span>Komponenty i osprzęt SN/nN</span>
+                {compDefault && (
+                  <span className="shrink-0 text-[10px] font-semibold text-[#004a99]">
+                    Domyślna
+                  </span>
+                )}
               </button>
 
               {templateKeys.length > 0 && (
@@ -304,11 +336,48 @@ export default function OffersSidebar({
       <div className="border-t border-slate-200 bg-slate-50/70 p-3 space-y-2">
         <button
           type="button"
+          onClick={onOpenClientsDatabase}
+          className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:border-slate-300 hover:bg-slate-50 transition-colors"
+        >
+          <span className="inline-flex items-center gap-2">
+            <Users className="h-3.5 w-3.5 text-[#004a99]" />
+            <span>Baza klientów ENCO</span>
+          </span>
+          <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 tabular-nums">
+            {clientsCount}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenAuthorizersDatabase}
+          className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:border-slate-300 hover:bg-slate-50 transition-colors"
+        >
+          <span className="inline-flex items-center gap-2">
+            <ShieldCheck className="h-3.5 w-3.5 text-[#004a99]" />
+            <span>Baza osób autoryzujących</span>
+          </span>
+          <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 tabular-nums">
+            {authorizersCount}
+          </span>
+        </button>
+
+        <button
+          type="button"
           onClick={onOpenDictionaries}
           className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:border-slate-300 hover:bg-slate-50 transition-colors"
         >
           <BookOpen className="h-3.5 w-3.5 text-[#004a99]" />
           <span>Słowniki techniczne ENCO</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenStorageBackup}
+          className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:border-slate-300 hover:bg-slate-50 transition-colors"
+        >
+          <HardDrive className="h-3.5 w-3.5 text-[#004a99]" />
+          <span>Pliki baz i kopia zapasowa</span>
         </button>
 
         <div className="grid grid-cols-2 gap-2">

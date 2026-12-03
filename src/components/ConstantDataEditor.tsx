@@ -10,6 +10,7 @@ import { useDialog } from './ui/DialogProvider';
 
 interface ConstantDataEditorProps {
   constants: ConstantLists;
+  storagePath?: string;
   onSaveConstants: (next: ConstantLists) => Promise<void>;
   onClose: () => void;
 }
@@ -36,6 +37,7 @@ const CATEGORY_LABELS: Array<{ key: keyof ConstantLists; label: string }> = [
 
 export default function ConstantDataEditor({
   constants,
+  storagePath,
   onSaveConstants,
   onClose,
 }: ConstantDataEditorProps) {
@@ -198,15 +200,25 @@ export default function ConstantDataEditor({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-6 py-3">
-          <button
-            type="button"
-            onClick={handleResetDefaults}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>Przywróć domyślne</span>
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-6 py-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={handleResetDefaults}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Przywróć domyślne</span>
+            </button>
+            {storagePath && (
+              <span className="text-[11px] text-slate-500">
+                Plik na serwerze:{' '}
+                <code className="rounded bg-white px-1.5 py-0.5 font-mono text-slate-700 border border-slate-200">
+                  {storagePath}
+                </code>
+              </span>
+            )}
+          </div>
           <div className="flex items-center gap-2">
             <button
               type="button"

@@ -318,7 +318,19 @@ export function computePdfTableColumnWidths(
       const c1W = totalWidth * (62 / 174);
       return [lpW, c1W, totalWidth - lpW - c1W];
     }
-    if (norm[2].includes('ilość') || norm[2].includes('wartość')) {
+    if (norm[1].includes('ilość') || norm[1] === 'szt.') {
+      // SN Switchgear 3-col table: ['Nazwa pola SN', 'Ilość', 'Wyposażenie i parametry aparatu']
+      const nameW = totalWidth * (46 / 174);
+      const qtyW = totalWidth * (20 / 174);
+      return [nameW, qtyW, totalWidth - nameW - qtyW];
+    }
+    if (norm[2].includes('ilość') || norm[2] === 'szt.') {
+      // NN Switchgear 3-col table: ['Sekcja / Pole nN', 'Aparatura / Parametry', 'Ilość']
+      const secW = totalWidth * (56 / 174);
+      const qtyW = totalWidth * (22 / 174);
+      return [secW, totalWidth - secW - qtyW, qtyW];
+    }
+    if (norm[2].includes('wartość')) {
       const c2W = totalWidth * (26 / 174);
       const c0W = totalWidth * (56 / 174);
       return [c0W, totalWidth - c0W - c2W, c2W];

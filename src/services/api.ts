@@ -4,7 +4,13 @@
  */
 
 import { ConstantLists } from '../domain/constants';
-import { UnifiedOffer } from '../domain/types';
+import {
+  AuthorizerRecord,
+  ClientRecord,
+  FullBackupPayload,
+  StorageInfoResponse,
+  UnifiedOffer,
+} from '../domain/types';
 import { migrateLegacyOffer } from '../domain/migration';
 import { syncDocumentWithOffer } from '../domain/documentGenerator';
 
@@ -109,4 +115,80 @@ export async function enhanceTextWithAI(text: string, context?: string): Promise
   });
   const data = await parseJsonResponse<{ enhancedText: string }>(res);
   return data.enhancedText;
+}
+
+export async function fetchClients(): Promise<ClientRecord[]> {
+  const res = await fetch('/api/clients');
+  const raw = await parseJsonResponse<ClientRecord[]>(res);
+  return Array.isArray(raw) ? raw : [];
+}
+
+export async function saveClient(
+  client: Omit<ClientRecord, 'id'> & { id?: string }
+): Promise<{ client: ClientRecord; clients: ClientRecord[] }> {
+  const res = await fetch('/api/clients', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(client),
+  });
+  return parseJsonResponse<{ client: ClientRecord; clients: ClientRecord[] }>(res);
+}
+
+export async function deleteClient(id: string): Promise<ClientRecord[]> {
+  const res = await fetch(`/api/clients/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  const data = await parseJsonResponse<{ clients: ClientRecord[] }>(res);
+  return Array.isArray(data.clients) ? data.clients : [];
+}
+
+export async function fetchAuthorizers(): Promise<AuthorizerRecord[]> {
+  const res = await fetch('/api/authorizers');
+  const raw = await parseJsonResponse<AuthorizerRecord[]>(res);
+  return Array.isArray(raw) ? raw : [];
+}
+
+export async function saveAuthorizer(
+  authorizer: Omit<AuthorizerRecord, 'id'> & { id?: string }
+): Promise<{ authorizer: AuthorizerRecord; authorizers: AuthorizerRecord[] }> {
+  const res = await fetch('/api/authorizers', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(authorizer),
+  });
+  return parseJsonResponse<{ authorizer: AuthorizerRecord; authorizers: AuthorizerRecord[] }>(res);
+}
+
+export async function deleteAuthorizer(id: string): Promise<AuthorizerRecord[]> {
+  const res = await fetch(`/api/authorizers/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  const data = await parseJsonResponse<{ authorizers: AuthorizerRecord[] }>(res);
+  return Array.isArray(data.authorizers) ? data.authorizers : [];
+}
+
+export async function fetchStorageInfo(): Promise<StorageInfoResponse> {
+  const res = await fetch('/api/storage-info');
+  return parseJsonResponse<StorageInfoResponse>(res);
+}
+
+export async function fetchFullBackup(): Promise<FullBackupPayload> {
+  const res = await fetch('/api/backup');
+  return parseJsonResponse<FullBackupPayload>(res);
+}
+
+export async function restoreFullBackup(
+  backup: unknown,
+  includeOffers = true
+): Promise<{
+  status: string;
+  restoredKeys: Array<'constants' | 'clients' | 'authorizers' | 'templates' | 'offers'>;
+  storageInfo: StorageInfoResponse;
+}> {
+  const res = await fetch('/api/backup/restore', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ backup, includeOffers }),
+  });
+  return parseJsonResponse(res);
 }

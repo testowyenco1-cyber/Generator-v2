@@ -14,6 +14,7 @@ import {
   Printer,
   Save,
   SlidersHorizontal,
+  Star,
 } from 'lucide-react';
 import { ConstantLists, DEFAULT_CONSTANT_LISTS } from './domain/constants';
 import {
@@ -21,17 +22,35 @@ import {
   refreshBlockFromUpstream,
   syncDocumentWithOffer,
 } from './domain/documentGenerator';
+import {
+  prepareOfferAsDefaultTemplate,
+  resolveDefaultOfferTemplate,
+} from './domain/defaults';
 import { createDefaultUnifiedOffer, makeId, migrateLegacyOffer } from './domain/migration';
 import { getHighestOfferNumber, generateNextOfferNumber } from './domain/numbering';
-import { StationTemplateType, UnifiedOffer, WorkMode } from './domain/types';
+import {
+  AuthorizerRecord,
+  ClientRecord,
+  StationTemplateType,
+  StorageInfoResponse,
+  UnifiedOffer,
+  WorkMode,
+} from './domain/types';
 import { validateOfferForExport } from './domain/validation';
 import {
+  deleteAuthorizer as apiDeleteAuthorizer,
+  deleteClient as apiDeleteClient,
   deleteOffer as apiDeleteOffer,
   deleteTemplate as apiDeleteTemplate,
   enhanceTextWithAI,
+  fetchAuthorizers,
+  fetchClients,
   fetchConstants,
   fetchOffers,
+  fetchStorageInfo,
   fetchTemplates,
+  saveAuthorizer as apiSaveAuthorizer,
+  saveClient as apiSaveClient,
   saveConstants,
   saveOffer as apiSaveOffer,
   saveTemplate,
@@ -45,6 +64,10 @@ import DetailedModeEditor from './components/modes/DetailedModeEditor';
 import LiveDocumentEditor from './components/modes/LiveDocumentEditor';
 import A4PaginatorView from './components/document/A4PaginatorView';
 import ConstantDataEditor from './components/ConstantDataEditor';
+import ClientsDatabaseModal from './components/ClientsDatabaseModal';
+import AuthorizersDatabaseModal from './components/AuthorizersDatabaseModal';
+import SaveDefaultOfferModal from './components/SaveDefaultOfferModal';
+import StorageBackupModal from './components/StorageBackupModal';
 import ValidationExportModal from './components/ValidationExportModal';
 import PdfPreviewModal from './components/PdfPreviewModal';
 
@@ -55,12 +78,21 @@ function AppWorkspace() {
   const [workMode, setWorkMode] = useState<WorkMode>('table');
   const [constants, setConstants] = useState<ConstantLists>(DEFAULT_CONSTANT_LISTS);
   const [templates, setTemplates] = useState<Record<string, UnifiedOffer>>({});
+  const [clients, setClients] = useState<ClientRecord[]>([]);
+  const [authorizers, setAuthorizers] = useState<AuthorizerRecord[]>([]);
+  const [storageInfo, setStorageInfo] = useState<StorageInfoResponse | null>(null);
+  const [loadingStorageInfo, setLoadingStorageInfo] = useState(false);
   const [conflictedBlockIds, setConflictedBlockIds] = useState<string[]>([]);
   const [dirtyOfferIds, setDirtyOfferIds] = useState<Set<string>>(new Set());
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingDefault, setSavingDefault] = useState(false);
   const [showDictionaries, setShowDictionaries] = useState(false);
+  const [showClientsModal, setShowClientsModal] = useState(false);
+  const [showAuthorizersModal, setShowAuthorizersModal] = useState(false);
+  const [showStorageModal, setShowStorageModal] = useState(false);
+  const [showSaveDefaultModal, setShowSaveDefaultModal] = useState(false);
   const [showValidationModal, setShowValidationModal] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState(false);
   const [pdfPreviewState, setPdfPreviewState] = useState<{
@@ -86,47 +118,74 @@ function AppWorkspace() {
 
   const { prompt, toast } = useDialog();
 
-  useEffect(() => {
-    let active = true;
-    async function loadAll() {
-      setLoading(true);
-      try {
-        const [loadedOffers, loadedConstants, loadedTemplates] = await Promise.all([
-          fetchOffers(),
-          fetchConstants(),
-          fetchTemplates(),
-        ]);
+  const loadAll = useCallback(async (keepLoadingSpinner = true) => {
+    if (keepLoadingSpinner) setLoading(true);
+    try {
+      const [
+        loadedOffers,
+        loadedConstants,
+        loadedTemplates,
+        loadedClients,
+        loadedAuthorizers,
+        loadedStorageInfo,
+      ] = await Promise.all([
+        fetchOffers(),
+        fetchConstants(),
+        fetchTemplates(),
+        fetchClients().catch(() => []),
+        fetchAuthorizers().catch(() => []),
+        fetchStorageInfo().catch(() => null),
+      ]);
 
-        if (!active) return;
-        setConstants(loadedConstants);
-        setTemplates(loadedTemplates);
+      setConstants(loadedConstants);
+      setTemplates(loadedTemplates);
+      setClients(loadedClients);
+      setAuthorizers(loadedAuthorizers);
+      setStorageInfo(loadedStorageInfo);
 
-        if (loadedOffers.length > 0) {
-          setOffers(loadedOffers);
-          setSelectedOfferId(loadedOffers[0].id);
-          setActiveStationId(loadedOffers[0].stations[0]?.id || '');
-        } else {
-          const starter = syncDocumentWithOffer(createDefaultUnifiedOffer('stacja_nz')).offer;
-          setOffers([starter]);
-          setSelectedOfferId(starter.id);
-          setActiveStationId(starter.stations[0]?.id || '');
-        }
-      } catch (err: any) {
-        if (!active) return;
-        toast(err?.message || 'Nie udało się pobrać danych z serwera.', 'error');
-        const fallback = syncDocumentWithOffer(createDefaultUnifiedOffer('stacja_nz')).offer;
-        setOffers([fallback]);
-        setSelectedOfferId(fallback.id);
-        setActiveStationId(fallback.stations[0]?.id || '');
-      } finally {
-        if (active) setLoading(false);
+      if (loadedOffers.length > 0) {
+        setOffers(loadedOffers);
+        setSelectedOfferId((prev) =>
+          prev && loadedOffers.some((o) => o.id === prev) ? prev : loadedOffers[0].id
+        );
+        setActiveStationId((prev) => {
+          const matchingOffer = loadedOffers[0];
+          return prev && loadedOffers.some((o) => o.stations.some((s) => s.id === prev))
+            ? prev
+            : matchingOffer.stations[0]?.id || '';
+        });
+      } else {
+        const starter = syncDocumentWithOffer(createDefaultUnifiedOffer('stacja_nz')).offer;
+        setOffers([starter]);
+        setSelectedOfferId(starter.id);
+        setActiveStationId(starter.stations[0]?.id || '');
       }
+    } catch (err: any) {
+      toast(err?.message || 'Nie udało się pobrać danych z serwera.', 'error');
+      const fallback = syncDocumentWithOffer(createDefaultUnifiedOffer('stacja_nz')).offer;
+      setOffers([fallback]);
+      setSelectedOfferId(fallback.id);
+      setActiveStationId(fallback.stations[0]?.id || '');
+    } finally {
+      if (keepLoadingSpinner) setLoading(false);
     }
-    loadAll();
-    return () => {
-      active = false;
-    };
   }, [toast]);
+
+  const refreshStorageInfo = useCallback(async () => {
+    setLoadingStorageInfo(true);
+    try {
+      const info = await fetchStorageInfo();
+      setStorageInfo(info);
+    } catch (err: any) {
+      toast(err?.message || 'Nie udało się pobrać informacji o plikach baz.', 'error');
+    } finally {
+      setLoadingStorageInfo(false);
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    loadAll(true);
+  }, [loadAll]);
 
   const activeOffer = useMemo(
     () => offers.find((o) => o.id === selectedOfferId) || offers[0] || null,
@@ -174,7 +233,8 @@ function AppWorkspace() {
 
   const handleCreateOffer = (type: StationTemplateType, templateKey?: string) => {
     const highest = getHighestOfferNumber(offers);
-    const tpl = templateKey ? templates[templateKey] : null;
+    const resolvedDefault = !templateKey ? resolveDefaultOfferTemplate(templates, type) : null;
+    const tpl = templateKey ? templates[templateKey] : resolvedDefault?.template || null;
     const rawNew = createDefaultUnifiedOffer(type, highest, tpl);
     const synced = syncDocumentWithOffer(rawNew).offer;
     setOffers((prev) => [synced, ...prev]);
@@ -182,7 +242,12 @@ function AppWorkspace() {
     setActiveStationId(synced.stations[0]?.id || '');
     setConflictedBlockIds([]);
     setDirtyOfferIds((prev) => new Set(prev).add(synced.id));
-    toast(`Utworzono nową ofertę ${synced.numer_oferty}.`, 'success');
+    toast(
+      resolvedDefault
+        ? `Utworzono nową ofertę ${synced.numer_oferty} na bazie oferty domyślnej.`
+        : `Utworzono nową ofertę ${synced.numer_oferty}.`,
+      'success'
+    );
   };
 
   const handleDuplicateOffer = (source: UnifiedOffer) => {
@@ -317,6 +382,161 @@ function AppWorkspace() {
       toast(`Usunięto szablon "${key}".`, 'info');
     } catch (err: any) {
       toast(err?.message || 'Nie udało się usunąć szablonu.', 'error');
+    }
+  };
+
+  const handleSaveClient = async (
+    draft: Omit<ClientRecord, 'id'> & { id?: string }
+  ): Promise<ClientRecord> => {
+    const res = await apiSaveClient(draft);
+    setClients(res.clients);
+    return res.client;
+  };
+
+  const handleDeleteClient = async (id: string) => {
+    const next = await apiDeleteClient(id);
+    setClients(next);
+  };
+
+  const handleApplyClientToOffer = useCallback(
+    (client: ClientRecord) => {
+      if (!activeOffer) return;
+      handleStructuredOfferChange({
+        ...activeOffer,
+        klient_nazwa: client.nazwa,
+        klient_adres: client.adres,
+        klient_miejscowosc_kod: client.miejscowosc_kod,
+        klient_nip: client.nip || '',
+        klient_osoba_kontaktowa: client.osoba_kontaktowa,
+        klient_stanowisko: client.stanowisko || '',
+        klient_telefon: client.telefon,
+        klient_email: client.email,
+      });
+      toast(`Wstawiono klienta „${client.nazwa}” do bieżącej oferty.`, 'success');
+    },
+    [activeOffer, handleStructuredOfferChange, toast]
+  );
+
+  const handleSaveActiveOfferClientToDb = useCallback(async () => {
+    if (!activeOffer || !activeOffer.klient_nazwa?.trim()) {
+      toast('Uzupełnij najpierw nazwę firmy Zamawiającego.', 'error');
+      return;
+    }
+    const cleanName = activeOffer.klient_nazwa.trim().toLowerCase();
+    const cleanNip = (activeOffer.klient_nip || '').trim();
+    const existing = clients.find(
+      (c) =>
+        (cleanNip && (c.nip || '').trim() === cleanNip) ||
+        c.nazwa.trim().toLowerCase() === cleanName
+    );
+    try {
+      const res = await apiSaveClient({
+        id: existing?.id,
+        nazwa: activeOffer.klient_nazwa,
+        adres: activeOffer.klient_adres,
+        miejscowosc_kod: activeOffer.klient_miejscowosc_kod,
+        nip: activeOffer.klient_nip || '',
+        osoba_kontaktowa: activeOffer.klient_osoba_kontaktowa,
+        stanowisko: activeOffer.klient_stanowisko || '',
+        telefon: activeOffer.klient_telefon,
+        email: activeOffer.klient_email,
+        notatki: existing?.notatki || '',
+      });
+      setClients(res.clients);
+      toast(
+        existing
+          ? `Zaktualizowano klienta „${res.client.nazwa}” w bazie.`
+          : `Dodano klienta „${res.client.nazwa}” do bazy.`,
+        'success'
+      );
+    } catch (err: any) {
+      toast(err?.message || 'Nie udało się zapisać klienta w bazie.', 'error');
+    }
+  }, [activeOffer, clients, toast]);
+
+  const handleSaveAuthorizer = async (
+    draft: Omit<AuthorizerRecord, 'id'> & { id?: string }
+  ): Promise<AuthorizerRecord> => {
+    const res = await apiSaveAuthorizer(draft);
+    setAuthorizers(res.authorizers);
+    return res.authorizer;
+  };
+
+  const handleDeleteAuthorizer = async (id: string) => {
+    const next = await apiDeleteAuthorizer(id);
+    setAuthorizers(next);
+  };
+
+  const handleApplyAuthorizerToOffer = useCallback(
+    (authorizer: AuthorizerRecord) => {
+      if (!activeOffer) return;
+      handleStructuredOfferChange({
+        ...activeOffer,
+        osoba_zatwierdzajaca: authorizer.imie_nazwisko,
+        osoba_zatwierdzajaca_stanowisko: authorizer.stanowisko || '',
+        osoba_zatwierdzajaca_telefon: authorizer.telefon || '',
+        osoba_zatwierdzajaca_email: authorizer.email || '',
+      });
+      toast(`Wstawiono osobę autoryzującą „${authorizer.imie_nazwisko}” do oferty.`, 'success');
+    },
+    [activeOffer, handleStructuredOfferChange, toast]
+  );
+
+  const handleSaveActiveOfferAuthorizerToDb = useCallback(async () => {
+    if (!activeOffer || !activeOffer.osoba_zatwierdzajaca?.trim()) {
+      toast('Uzupełnij najpierw imię i nazwisko osoby autoryzującej.', 'error');
+      return;
+    }
+    const cleanName = activeOffer.osoba_zatwierdzajaca.trim().toLowerCase();
+    const cleanEmail = (activeOffer.osoba_zatwierdzajaca_email || '').trim().toLowerCase();
+    const existing = authorizers.find(
+      (a) =>
+        (cleanEmail && (a.email || '').trim().toLowerCase() === cleanEmail) ||
+        a.imie_nazwisko.trim().toLowerCase() === cleanName
+    );
+    try {
+      const res = await apiSaveAuthorizer({
+        id: existing?.id,
+        imie_nazwisko: activeOffer.osoba_zatwierdzajaca,
+        stanowisko: activeOffer.osoba_zatwierdzajaca_stanowisko || '',
+        telefon: activeOffer.osoba_zatwierdzajaca_telefon || '',
+        email: activeOffer.osoba_zatwierdzajaca_email || '',
+        notatki: existing?.notatki || '',
+      });
+      setAuthorizers(res.authorizers);
+      toast(
+        existing
+          ? `Zaktualizowano osobę „${res.authorizer.imie_nazwisko}” w bazie.`
+          : `Dodano osobę „${res.authorizer.imie_nazwisko}” do bazy.`,
+        'success'
+      );
+    } catch (err: any) {
+      toast(err?.message || 'Nie udało się zapisać osoby autoryzującej w bazie.', 'error');
+    }
+  }, [activeOffer, authorizers, toast]);
+
+  const handleSaveDefaultOffer = async (targetKey: string, scopeLabel: string) => {
+    if (!activeOffer) return;
+    setSavingDefault(true);
+    try {
+      const prepared = prepareOfferAsDefaultTemplate(activeOffer);
+      const updated = await saveTemplate(targetKey, prepared);
+      setTemplates(updated);
+      toast(`Zapisano bieżącą ofertę jako domyślną (${scopeLabel}).`, 'success');
+    } catch (err: any) {
+      toast(err?.message || 'Nie udało się zapisać oferty domyślnej.', 'error');
+    } finally {
+      setSavingDefault(false);
+    }
+  };
+
+  const handleResetDefaultOffer = async (targetKey: string) => {
+    try {
+      const next = await apiDeleteTemplate(targetKey);
+      setTemplates(next);
+      toast('Usunięto zapisany wzór oferty domyślnej.', 'info');
+    } catch (err: any) {
+      toast(err?.message || 'Nie udało się usunąć wzoru domyślnego.', 'error');
     }
   };
 
@@ -513,6 +733,14 @@ function AppWorkspace() {
           onDeleteOffer={handleDeleteOffer}
           onImportOffers={handleImportOffers}
           onOpenDictionaries={() => setShowDictionaries(true)}
+          onOpenClientsDatabase={() => setShowClientsModal(true)}
+          onOpenAuthorizersDatabase={() => setShowAuthorizersModal(true)}
+          onOpenStorageBackup={() => {
+            refreshStorageInfo();
+            setShowStorageModal(true);
+          }}
+          clientsCount={clients.length}
+          authorizersCount={authorizers.length}
           onDeleteTemplate={handleDeleteTemplate}
         />
 
@@ -595,6 +823,17 @@ function AppWorkspace() {
                 </button>
               )}
 
+              {activeOffer && workMode !== 'table' && (
+                <button
+                  type="button"
+                  onClick={() => setShowSaveDefaultModal(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#004a99]/30 bg-blue-50/70 px-2.5 py-1.5 text-xs font-semibold text-[#004a99] hover:bg-blue-100 transition-colors whitespace-nowrap"
+                >
+                  <Star className="h-3.5 w-3.5" />
+                  <span>Zapisz jako domyślną</span>
+                </button>
+              )}
+
               {workMode !== 'document' && (
                 <button
                   type="button"
@@ -638,16 +877,26 @@ function AppWorkspace() {
               ) : (
                 <>
                   {/* Left: Mode 1 or Mode 2 Editor */}
-                  <div className="no-print flex-1 overflow-y-auto p-5 min-w-0">
+                  <div
+                    className={
+                      workMode === 'detailed'
+                        ? 'no-print flex-1 overflow-hidden min-w-0'
+                        : 'no-print flex-1 overflow-y-auto p-5 min-w-0'
+                    }
+                  >
                     {workMode === 'table' ? (
                       <TableModeEditor
                         offer={activeOffer}
                         constants={constants}
+                        clients={clients}
                         onChangeOffer={handleStructuredOfferChange}
                         onOpenDetailedStation={(stationId) => {
                           setActiveStationId(stationId);
                           setWorkMode('detailed');
                         }}
+                        onOpenClientsDatabase={() => setShowClientsModal(true)}
+                        onApplyClientToOffer={handleApplyClientToOffer}
+                        onOpenSaveDefaultModal={() => setShowSaveDefaultModal(true)}
                       />
                     ) : (
                       <DetailedModeEditor
@@ -655,9 +904,18 @@ function AppWorkspace() {
                         activeStationId={activeStationId}
                         onSelectStation={setActiveStationId}
                         constants={constants}
+                        clients={clients}
+                        authorizers={authorizers}
                         onAddConstant={handleAddConstant}
                         onChangeOffer={handleStructuredOfferChange}
                         onSaveAsTemplate={handleSaveAsTemplate}
+                        onOpenSaveDefaultModal={() => setShowSaveDefaultModal(true)}
+                        onApplyClientToOffer={handleApplyClientToOffer}
+                        onSaveClientFromOffer={handleSaveActiveOfferClientToDb}
+                        onOpenClientsDatabase={() => setShowClientsModal(true)}
+                        onApplyAuthorizerToOffer={handleApplyAuthorizerToOffer}
+                        onSaveAuthorizerFromOffer={handleSaveActiveOfferAuthorizerToDb}
+                        onOpenAuthorizersDatabase={() => setShowAuthorizersModal(true)}
                         onAiEnhance={handleAiEnhance}
                       />
                     )}
@@ -711,8 +969,60 @@ function AppWorkspace() {
       {showDictionaries && (
         <ConstantDataEditor
           constants={constants}
+          storagePath={storageInfo?.files.find((f) => f.key === 'constants')?.relativePath}
           onSaveConstants={handleSaveConstants}
           onClose={() => setShowDictionaries(false)}
+        />
+      )}
+
+      {/* Customer Database Modal */}
+      {showClientsModal && (
+        <ClientsDatabaseModal
+          clients={clients}
+          activeOffer={activeOffer}
+          storagePath={storageInfo?.files.find((f) => f.key === 'clients')?.relativePath}
+          onSaveClient={handleSaveClient}
+          onDeleteClient={handleDeleteClient}
+          onApplyClientToOffer={handleApplyClientToOffer}
+          onClose={() => setShowClientsModal(false)}
+        />
+      )}
+
+      {/* Authorizers Database Modal */}
+      {showAuthorizersModal && (
+        <AuthorizersDatabaseModal
+          authorizers={authorizers}
+          activeOffer={activeOffer}
+          storagePath={storageInfo?.files.find((f) => f.key === 'authorizers')?.relativePath}
+          onSaveAuthorizer={handleSaveAuthorizer}
+          onDeleteAuthorizer={handleDeleteAuthorizer}
+          onApplyAuthorizerToOffer={handleApplyAuthorizerToOffer}
+          onClose={() => setShowAuthorizersModal(false)}
+        />
+      )}
+
+      {/* Storage Paths & Full Backup Modal */}
+      {showStorageModal && (
+        <StorageBackupModal
+          storageInfo={storageInfo}
+          loadingInfo={loadingStorageInfo}
+          onRefreshInfo={refreshStorageInfo}
+          onAfterRestore={async () => {
+            await loadAll(false);
+          }}
+          onClose={() => setShowStorageModal(false)}
+        />
+      )}
+
+      {/* Save Offer as Default Modal */}
+      {showSaveDefaultModal && activeOffer && (
+        <SaveDefaultOfferModal
+          activeOffer={activeOffer}
+          templates={templates}
+          saving={savingDefault}
+          onSaveDefault={handleSaveDefaultOffer}
+          onResetDefault={handleResetDefaultOffer}
+          onClose={() => setShowSaveDefaultModal(false)}
         />
       )}
 

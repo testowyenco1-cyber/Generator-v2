@@ -5,72 +5,47 @@
 
 import express from "express";
 import path from "path";
-import fs from "fs";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 
-import { DEFAULT_CONSTANT_LISTS, ConstantLists } from "./src/domain/constants";
+import { ConstantLists } from "./src/domain/constants";
+import {
+  ensureStorageInitialized,
+  exportFullBackup,
+  getStorageInfo,
+  readAuthorizers as storageReadAuthorizers,
+  readClients as storageReadClients,
+  readConstants as storageReadConstants,
+  readOffers as storageReadOffers,
+  readTemplates as storageReadTemplates,
+  resolveStoragePaths,
+  restoreFullBackup,
+  sanitizeConstantsPayload,
+  sortAuthorizersAlphabetically,
+  sortClientsAlphabetically,
+  writeAuthorizers as storageWriteAuthorizers,
+  writeClients as storageWriteClients,
+  writeConstants as storageWriteConstants,
+  writeOffers as storageWriteOffers,
+  writeTemplates as storageWriteTemplates,
+} from "./src/server/dataStorage";
 
 async function startServer() {
   const app = express();
   const PORT = 3000;
-  const DATA_DIR = process.cwd();
-  const OFFERS_FILE = path.join(DATA_DIR, "offers.json");
-  const CONSTANTS_FILE = path.join(DATA_DIR, "constants.json");
-  const TEMPLATES_FILE = path.join(DATA_DIR, "templates.json");
+  const storagePaths = resolveStoragePaths();
+  ensureStorageInitialized(storagePaths);
 
   // Middlewares
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
 
-  // Helper: Safe JSON file read/write
-  function readJsonFile<T>(filePath: string, fallback: T): T {
-    try {
-      if (!fs.existsSync(filePath)) {
-        return fallback;
-      }
-      const data = fs.readFileSync(filePath, "utf-8");
-      if (!data.trim()) {
-        return fallback;
-      }
-      return JSON.parse(data) as T;
-    } catch (error) {
-      console.error(`Error reading ${path.basename(filePath)}, returning fallback:`, error);
-      return fallback;
-    }
-  }
-
-  function writeJsonFile(filePath: string, payload: unknown): boolean {
-    try {
-      fs.writeFileSync(filePath, JSON.stringify(payload, null, 2), "utf-8");
-      return true;
-    } catch (error) {
-      console.error(`Error writing ${path.basename(filePath)}:`, error);
-      return false;
-    }
-  }
-
-  function readOffers(): any[] {
-    const parsed = readJsonFile<unknown>(OFFERS_FILE, []);
-    return Array.isArray(parsed) ? parsed : [];
-  }
-
-  function writeOffers(offers: any[]): boolean {
-    return writeJsonFile(OFFERS_FILE, offers);
-  }
-
-  function readConstants(): ConstantLists {
-    const stored = readJsonFile<Partial<ConstantLists>>(CONSTANTS_FILE, {});
-    return {
-      ...DEFAULT_CONSTANT_LISTS,
-      ...(stored && typeof stored === "object" ? stored : {}),
-    };
-  }
-
-  function readTemplates(): Record<string, any> {
-    const stored = readJsonFile<Record<string, any>>(TEMPLATES_FILE, {});
-    return stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
-  }
+  const readOffers = () => storageReadOffers(storagePaths);
+  const writeOffers = (offers: any[]) => storageWriteOffers(storagePaths, offers);
+  const readConstants = (): ConstantLists => storageReadConstants(storagePaths);
+  const readTemplates = () => storageReadTemplates(storagePaths);
+  const readClients = () => storageReadClients(storagePaths);
+  const readAuthorizers = () => storageReadAuthorizers(storagePaths);
 
   // Lazy initialized Gemini Client
   let aiInstance: GoogleGenAI | null = null;
@@ -169,17 +144,8 @@ async function startServer() {
       return res.status(400).json({ error: "Nieprawidłowy format słowników ENCO." });
     }
 
-    const sanitized: ConstantLists = { ...DEFAULT_CONSTANT_LISTS };
-    for (const key of Object.keys(DEFAULT_CONSTANT_LISTS) as Array<keyof ConstantLists>) {
-      if (Array.isArray(payload[key])) {
-        sanitized[key] = payload[key]
-          .filter((item: unknown): item is string => typeof item === "string")
-          .map((item: string) => item.trim())
-          .filter(Boolean);
-      }
-    }
-
-    if (!writeJsonFile(CONSTANTS_FILE, sanitized)) {
+    const sanitized = sanitizeConstantsPayload(payload);
+    if (!storageWriteConstants(storagePaths, sanitized)) {
       return res.status(500).json({ error: "Nie udało się zapisać słowników ENCO." });
     }
     res.json(sanitized);
@@ -198,7 +164,7 @@ async function startServer() {
     }
     const templates = readTemplates();
     templates[key.trim()] = template;
-    if (!writeJsonFile(TEMPLATES_FILE, templates)) {
+    if (!storageWriteTemplates(storagePaths, templates)) {
       return res.status(500).json({ error: "Nie udało się zapisać szablonu na serwerze." });
     }
     res.json({ status: "success", templates });
@@ -212,10 +178,159 @@ async function startServer() {
       return res.status(404).json({ error: "Nie znaleziono szablonu." });
     }
     delete templates[key];
-    if (!writeJsonFile(TEMPLATES_FILE, templates)) {
+    if (!storageWriteTemplates(storagePaths, templates)) {
       return res.status(500).json({ error: "Nie udało się usunąć szablonu." });
     }
     res.json({ status: "deleted", key, templates });
+  });
+
+  // Get all clients
+  app.get("/api/clients", (req, res) => {
+    res.json(readClients());
+  });
+
+  // Create or update client record
+  app.post("/api/clients", (req, res) => {
+    const raw = req.body;
+    if (!raw || typeof raw !== "object" || typeof raw.nazwa !== "string" || !raw.nazwa.trim()) {
+      return res.status(400).json({ error: "Nazwa firmy klienta jest wymagana." });
+    }
+
+    const clients = readClients();
+    const incomingId = typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : "";
+    const record = {
+      id: incomingId || `cli-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      nazwa: raw.nazwa.trim(),
+      adres: String(raw.adres || "").trim(),
+      miejscowosc_kod: String(raw.miejscowosc_kod || "").trim(),
+      nip: String(raw.nip || "").trim(),
+      osoba_kontaktowa: String(raw.osoba_kontaktowa || "").trim(),
+      stanowisko: String(raw.stanowisko || "").trim(),
+      telefon: String(raw.telefon || "").trim(),
+      email: String(raw.email || "").trim(),
+      notatki: String(raw.notatki || "").trim(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    const existingIndex = clients.findIndex((c) => c.id === record.id);
+    if (existingIndex >= 0) {
+      clients[existingIndex] = record;
+    } else {
+      clients.push(record);
+    }
+
+    const sorted = sortClientsAlphabetically(clients);
+    if (!storageWriteClients(storagePaths, sorted)) {
+      return res.status(500).json({ error: "Nie udało się zapisać klienta w bazie." });
+    }
+
+    res.json({ status: "success", client: record, clients: sorted });
+  });
+
+  // Delete client record
+  app.delete("/api/clients/:id", (req, res) => {
+    const id = req.params.id;
+    const clients = readClients();
+    const filtered = clients.filter((c) => c.id !== id);
+    if (clients.length === filtered.length) {
+      return res.status(404).json({ error: "Nie znaleziono klienta o podanym ID." });
+    }
+    const sorted = sortClientsAlphabetically(filtered);
+    if (!storageWriteClients(storagePaths, sorted)) {
+      return res.status(500).json({ error: "Nie udało się usunąć klienta z bazy." });
+    }
+    res.json({ status: "deleted", id, clients: sorted });
+  });
+
+  // Get all authorizers
+  app.get("/api/authorizers", (req, res) => {
+    res.json(readAuthorizers());
+  });
+
+  // Create or update authorizer record
+  app.post("/api/authorizers", (req, res) => {
+    const raw = req.body;
+    if (
+      !raw ||
+      typeof raw !== "object" ||
+      typeof raw.imie_nazwisko !== "string" ||
+      !raw.imie_nazwisko.trim()
+    ) {
+      return res.status(400).json({ error: "Imię i nazwisko osoby autoryzującej jest wymagane." });
+    }
+
+    const authorizers = readAuthorizers();
+    const incomingId = typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : "";
+    const record = {
+      id: incomingId || `auth-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      imie_nazwisko: raw.imie_nazwisko.trim(),
+      stanowisko: String(raw.stanowisko || "").trim(),
+      telefon: String(raw.telefon || "").trim(),
+      email: String(raw.email || "").trim(),
+      notatki: String(raw.notatki || "").trim(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    const existingIndex = authorizers.findIndex((a) => a.id === record.id);
+    if (existingIndex >= 0) {
+      authorizers[existingIndex] = record;
+    } else {
+      authorizers.push(record);
+    }
+
+    const sorted = sortAuthorizersAlphabetically(authorizers);
+    if (!storageWriteAuthorizers(storagePaths, sorted)) {
+      return res.status(500).json({ error: "Nie udało się zapisać osoby autoryzującej w bazie." });
+    }
+
+    res.json({ status: "success", authorizer: record, authorizers: sorted });
+  });
+
+  // Delete authorizer record
+  app.delete("/api/authorizers/:id", (req, res) => {
+    const id = req.params.id;
+    const authorizers = readAuthorizers();
+    const filtered = authorizers.filter((a) => a.id !== id);
+    if (authorizers.length === filtered.length) {
+      return res.status(404).json({ error: "Nie znaleziono osoby autoryzującej o podanym ID." });
+    }
+    const sorted = sortAuthorizersAlphabetically(filtered);
+    if (!storageWriteAuthorizers(storagePaths, sorted)) {
+      return res.status(500).json({ error: "Nie udało się usunąć osoby autoryzującej z bazy." });
+    }
+    res.json({ status: "deleted", id, authorizers: sorted });
+  });
+
+  // Storage directory & separated database files metadata
+  app.get("/api/storage-info", (req, res) => {
+    res.json(getStorageInfo(storagePaths));
+  });
+
+  // Export full backup of all separated databases
+  app.get("/api/backup", (req, res) => {
+    res.json(exportFullBackup(storagePaths));
+  });
+
+  // Restore databases from JSON backup
+  app.post("/api/backup/restore", (req, res) => {
+    const { backup, includeOffers } = req.body || {};
+    if (!backup || typeof backup !== "object") {
+      return res.status(400).json({ error: "Wymagany obiekt kopii zapasowej (backup)." });
+    }
+    try {
+      const result = restoreFullBackup(storagePaths, backup, {
+        includeOffers: includeOffers !== false,
+      });
+      res.json({
+        status: "restored",
+        restoredKeys: result.restoredKeys,
+        storageInfo: getStorageInfo(storagePaths),
+      });
+    } catch (err: any) {
+      res.status(400).json({
+        error: err?.message || "Nie udało się przywrócić kopii zapasowej.",
+      });
+    }
   });
 
   // Optimize text using Gemini AI
@@ -297,7 +412,12 @@ ${typeof context === "string" && context.trim() ? `Lokalizacja tego pola w oferc
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server runs as container ingress on port ${PORT}`);
-    console.log(`Offers active Database file: ${OFFERS_FILE}`);
+    console.log(`ENCO Data Directory (${storagePaths.envSource}): ${storagePaths.dataDir}`);
+    console.log(`  - Słowniki: ${storagePaths.constantsFile}`);
+    console.log(`  - Klienci:  ${storagePaths.clientsFile}`);
+    console.log(`  - Osoby autoryzujące: ${storagePaths.authorizersFile}`);
+    console.log(`  - Oferty:   ${storagePaths.offersFile}`);
+    console.log(`  - Szablony: ${storagePaths.templatesFile}`);
   });
 }
 

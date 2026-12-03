@@ -282,6 +282,14 @@ export function StaticBlockView({
             return ['6%', '25%', '11%', '58%'];
           }
         }
+        if (tbl.headers.length === 3) {
+          if (normHeaders[1].includes('ilość') || normHeaders[1] === 'szt.') {
+            return ['26%', '12%', '62%'];
+          }
+          if (normHeaders[2].includes('ilość') || normHeaders[2] === 'szt.') {
+            return ['32%', '56%', '12%'];
+          }
+        }
         return null;
       })();
       return (

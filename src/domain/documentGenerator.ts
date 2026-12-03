@@ -12,11 +12,13 @@ import {
 import { computeOfferTotals, formatPLN, formatPriceField, parsePrice } from './pricing';
 import { makeId, splitDoorAndVentilationLines } from './migration';
 import {
-  formatLinearMvPoleCount,
-  formatOutgoingLvPoleCount,
-  getLvOutgoingPoleCount,
-  getMvLinearPoleCount,
-} from './switchgearCounts';
+  countLvOutgoingPoles,
+  countMvTotalPoles,
+  formatLvOutgoingPolesLabel,
+  formatMvTotalPolesLabel,
+  parsePoleCount,
+} from './switchgear';
+import { formatTelemechanicsDocumentText } from './telemechanics';
 
 export function hashBlockContent(block: Omit<DocumentBlock, 'id' | 'lastSyncedHash' | 'isManuallyEdited' | 'pageBreakBefore'>): string {
   const payload = JSON.stringify({
@@ -313,13 +315,17 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
       const sn = st.rozdzielnica_sn;
       const numStr = String(secNum++).padStart(2, '0');
       const snModel = sn.typ_custom_opis || sn.typ || 'Siemens';
+      const snTotalCount =
+        sn.pola && sn.pola.length > 0
+          ? countMvTotalPoles(sn.pola)
+          : parsePoleCount(sn.ilosc_pol) ?? 0;
 
       blocks.push(
         makeGeneratedBlock(`${prefix}:sn:heading`, {
           kind: 'heading',
           level: 2,
           keepWithNext: true,
-          title: `${numStr} — ROZDZIELNICA SN (${formatLinearMvPoleCount(getMvLinearPoleCount(sn))}) — ${snModel}`,
+          title: `${numStr} — ROZDZIELNICA SN (${formatMvTotalPolesLabel(snTotalCount)}) — ${snModel}`,
           subtitle: `${sn.parametry || '24 kV, 630 A'}${sn.izolacja ? ` · Izolacja: ${sn.izolacja}` : ''}`,
         })
       );
@@ -330,11 +336,10 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
             kind: 'table',
             keepWithNext: false,
             table: {
-              headers: ['Lp.', 'Nazwa pola SN', 'Ilość', 'Wyposażenie i parametry aparatu'],
-              columnAligns: ['center', 'left', 'center', 'left'],
+              headers: ['Nazwa pola SN', 'Ilość', 'Wyposażenie i parametry aparatu'],
+              columnAligns: ['left', 'center', 'left'],
               hideHeader: true,
-              rows: sn.pola.map((p, i) => [
-                String(i + 1),
+              rows: sn.pola.map((p) => [
                 p.nazwa || 'Pole',
                 p.ilosc ? (p.ilosc.includes('szt') ? p.ilosc : `${p.ilosc} szt.`) : '1 szt.',
                 p.wyposazenie || '—',
@@ -381,7 +386,11 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
     if (!st.pomin_rozdzielnice_NN && st.rozdzielnica_nn) {
       const nn = st.rozdzielnica_nn;
       const numStr = String(secNum++).padStart(2, '0');
-      const iloscPolLabel = formatOutgoingLvPoleCount(getLvOutgoingPoleCount(nn));
+      const nnOutgoingCount =
+        nn.pola && nn.pola.length > 0
+          ? countLvOutgoingPoles(nn.pola)
+          : parsePoleCount(nn.ilosc_pol) ?? 12;
+      const iloscPolLabel = formatLvOutgoingPolesLabel(nnOutgoingCount);
 
       blocks.push(
         makeGeneratedBlock(`${prefix}:nn:heading`, {
@@ -399,11 +408,10 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
             kind: 'table',
             keepWithNext: false,
             table: {
-              headers: ['Lp.', 'Sekcja / Pole nN', 'Aparatura / Parametry', 'Ilość'],
-              columnAligns: ['center', 'left', 'left', 'center'],
+              headers: ['Sekcja / Pole nN', 'Aparatura / Parametry', 'Ilość'],
+              columnAligns: ['left', 'left', 'center'],
               hideHeader: true,
-              rows: nn.pola.map((p, i) => [
-                String(i + 1),
+              rows: nn.pola.map((p) => [
                 p.nazwa || 'Wyposażenie',
                 p.parametry || '—',
                 p.ilosc || '1',
@@ -446,7 +454,7 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
           kind: 'heading',
           level: 2,
           keepWithNext: true,
-          title: `${numStr} — TELEMECHANIKA I TELEMETRIA (RTU)`,
+          title: `${numStr} — TELEMECHANIKA I TELEMETRIA`,
         })
       );
       blocks.push(
@@ -454,9 +462,7 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
           kind: 'paragraph',
           tone: 'info',
           keepWithNext: false,
-          text: `Zastosowano sterownik ${st.telemechanika.sterownik || 'RTU7M'} oraz system telemetryczny: ${
-            st.telemechanika.sensory || 'sensory prądowe i napięciowe'
-          }.`,
+          text: formatTelemechanicsDocumentText(st.telemechanika),
         })
       );
     }
