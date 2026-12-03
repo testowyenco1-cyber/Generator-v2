@@ -234,9 +234,7 @@ export function normalizeStationItem(raw: any, fallbackOffer: any, index = 0): S
         wlaczone,
         wariant,
         sterownik: rawCtrl,
-        sensory: String(
-          rawTele?.sensory ?? 'sensory prądowe i napięciowe'
-        ),
+        sensory: String(rawTele?.sensory ?? ''),
       };
     })(),
     polaczenia_kablowe: {
@@ -391,7 +389,7 @@ export function createDefaultStation(
           wlaczone: true,
           wariant: DEFAULT_TELEMECHANICS_VARIANT,
           sterownik: DEFAULT_TELEMECHANICS_VARIANT,
-          sensory: 'Pełna telemetria z sensorami prądu fazowego i napięcia szyn',
+          sensory: '',
         },
         polaczenia_kablowe: {
           most_sn: 'Zestaw mostu kablowego SN kabel 3 x YHAKXS 1x120mm²',
@@ -534,7 +532,7 @@ export function createDefaultStation(
         wlaczone: true,
         wariant: DEFAULT_TELEMECHANICS_VARIANT,
         sterownik: DEFAULT_TELEMECHANICS_VARIANT,
-        sensory: 'sensory prądowe i napięciowe',
+        sensory: '',
       },
       polaczenia_kablowe: {
         most_sn:

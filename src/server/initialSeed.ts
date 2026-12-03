@@ -59,9 +59,9 @@ export const INITIAL_SAMPLE_OFFERS = [
     },
     telemechanika: {
       wlaczone: true,
-      sterownik: 'RTU7M',
-      sensory:
-        'Szafa telemechaniki wyposażona w sterownik RTU7M oraz sensory prądowe i napięciowe',
+      wariant: 'Szafa telemechaniki - ze sterownikiem RTU',
+      sterownik: 'Szafa telemechaniki - ze sterownikiem RTU',
+      sensory: '',
     },
     polaczenia_kablowe: {
       most_sn:

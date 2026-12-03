@@ -95,7 +95,14 @@ export interface LvSwitchgearSpec {
 
 export interface TelemechanicsSpec {
   wlaczone: boolean;
-  wariant?: 'Szafa ze sterownikiem' | 'RTU' | 'BTC' | string;
+  wariant?:
+    | 'Szafa telemechaniki - ze sterownikiem'
+    | 'Szafa telemechaniki - ze sterownikiem RTU'
+    | 'Szafa telemechaniki - ze sterownikiem BTC'
+    | 'Szafa telemechaniki - bez sterownika'
+    | 'Szafa telemechaniki - Rezerwa miejsca'
+    | 'Własny opis'
+    | string;
   sterownik: string;
   sensory: string;
 }

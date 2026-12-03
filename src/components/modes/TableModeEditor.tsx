@@ -21,6 +21,7 @@ import {
 import {
   applyTelemechanicsVariant,
   resolveTelemechanicsVariant,
+  TELEMECHANICS_TABLE_LABELS,
   TELEMECHANICS_VARIANTS,
   TelemechanicsVariant,
 } from '../../domain/telemechanics';
@@ -665,44 +666,67 @@ export default function TableModeEditor({
                     </select>
                   </td>
 
-                  {/* Telemechanika — wariant lub wyłączona */}
+                  {/* Telemechanika — wariant lub własny opis / wyłączona */}
                   <td className="px-1.5 py-2">
-                    <select
-                      aria-label={`Telemechanika ${st.post_temat}`}
-                      value={teleActive ? resolveTelemechanicsVariant(st.telemechanika) : 'NIE'}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        updateStation(st.id, (prev) => {
-                          if (val === 'NIE') {
+                    <div className="space-y-1">
+                      <select
+                        aria-label={`Telemechanika ${st.post_temat}`}
+                        value={teleActive ? resolveTelemechanicsVariant(st.telemechanika) : 'NIE'}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateStation(st.id, (prev) => {
+                            if (val === 'NIE') {
+                              return {
+                                ...prev,
+                                pomin_telemechanike: true,
+                                telemechanika: { ...prev.telemechanika, wlaczone: false },
+                              };
+                            }
                             return {
                               ...prev,
-                              pomin_telemechanike: true,
-                              telemechanika: { ...prev.telemechanika, wlaczone: false },
+                              pomin_telemechanike: false,
+                              telemechanika: applyTelemechanicsVariant(
+                                prev.telemechanika,
+                                val as TelemechanicsVariant
+                              ),
                             };
+                          });
+                        }}
+                        className={`w-full rounded-md border px-1.5 py-1.5 text-xs focus:border-[#004a99] focus:outline-none ${
+                          teleActive
+                            ? 'border-slate-300 bg-white font-medium text-slate-900'
+                            : 'border-slate-200 bg-slate-100 text-slate-500'
+                        }`}
+                      >
+                        {TELEMECHANICS_VARIANTS.map((variant) => (
+                          <option key={variant} value={variant} title={variant}>
+                            {TELEMECHANICS_TABLE_LABELS[variant]}
+                          </option>
+                        ))}
+                        <option value="NIE">NIE (brak)</option>
+                      </select>
+                      {teleActive && resolveTelemechanicsVariant(st.telemechanika) === 'Własny opis' && (
+                        <input
+                          type="text"
+                          aria-label={`Własny opis telemechaniki ${st.post_temat}`}
+                          value={st.telemechanika.sterownik}
+                          placeholder="Wpisz opis..."
+                          onChange={(e) =>
+                            updateStation(st.id, (prev) => ({
+                              ...prev,
+                              pomin_telemechanike: false,
+                              telemechanika: {
+                                ...prev.telemechanika,
+                                wlaczone: true,
+                                wariant: 'Własny opis',
+                                sterownik: e.target.value,
+                              },
+                            }))
                           }
-                          return {
-                            ...prev,
-                            pomin_telemechanike: false,
-                            telemechanika: applyTelemechanicsVariant(
-                              prev.telemechanika,
-                              val as TelemechanicsVariant
-                            ),
-                          };
-                        });
-                      }}
-                      className={`w-full rounded-md border px-1.5 py-1.5 text-xs focus:border-[#004a99] focus:outline-none ${
-                        teleActive
-                          ? 'border-slate-300 bg-white font-medium text-slate-900'
-                          : 'border-slate-200 bg-slate-100 text-slate-500'
-                      }`}
-                    >
-                      {TELEMECHANICS_VARIANTS.map((variant) => (
-                        <option key={variant} value={variant}>
-                          {variant}
-                        </option>
-                      ))}
-                      <option value="NIE">NIE (brak)</option>
-                    </select>
+                          className="w-full rounded-md border border-slate-300 bg-white px-1.5 py-1 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#004a99] focus:outline-none"
+                        />
+                      )}
+                    </div>
                   </td>
 
                   {/* Cena netto */}

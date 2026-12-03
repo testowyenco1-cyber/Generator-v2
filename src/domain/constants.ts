@@ -104,13 +104,13 @@ export const DEFAULT_CONSTANT_LISTS: ConstantLists = {
     'wentylatory nawiewno-wywiewne z autouruchomieniem',
   ],
   typy_telemechaniki: [
-    'Szafa ze sterownikiem',
-    'RTU',
-    'BTC',
+    'Szafa telemechaniki - ze sterownikiem',
+    'Szafa telemechaniki - ze sterownikiem RTU',
+    'Szafa telemechaniki - ze sterownikiem BTC',
+    'Szafa telemechaniki - bez sterownika',
+    'Szafa telemechaniki - Rezerwa miejsca',
     'RTU7M',
     'RTU-X',
-    'Sterownik Telkom',
-    'brak telemechaniki',
   ],
   typy_polaczen_kablowych: [
     'Most kablowy SN pomiędzy transformatorem a rozdzielnicą SN – kabel 3 x YHAKXS 1 x 70mm² wraz z głowicami',

@@ -417,41 +417,70 @@ test('SN and NN configuration tables omit Lp. column while Summary table retains
   assert.equal(summaryTable?.table?.rows[0]?.[0], '1');
 });
 
-test('telemechanics defaults to Szafa ze sterownikiem and explicitly distinguishes RTU and BTC variants', () => {
+test('telemechanics defaults to concise Szafa telemechaniki - ze sterownikiem and supports all 5 presets plus custom text', () => {
   const nzOffer = createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 460/06/26');
   const bekStation = createDefaultStation('stacja_bek', 0, 'ST-BEK');
 
-  assert.equal(DEFAULT_TELEMECHANICS_VARIANT, 'Szafa ze sterownikiem');
-  assert.equal(nzOffer.stations[0].telemechanika.wariant, 'Szafa ze sterownikiem');
-  assert.equal(bekStation.telemechanika.wariant, 'Szafa ze sterownikiem');
-  assert.equal(resolveTelemechanicsVariant(nzOffer.stations[0].telemechanika), 'Szafa ze sterownikiem');
+  assert.equal(DEFAULT_TELEMECHANICS_VARIANT, 'Szafa telemechaniki - ze sterownikiem');
+  assert.equal(nzOffer.stations[0].telemechanika.wariant, 'Szafa telemechaniki - ze sterownikiem');
+  assert.equal(bekStation.telemechanika.wariant, 'Szafa telemechaniki - ze sterownikiem');
+  assert.equal(nzOffer.stations[0].telemechanika.sensory, '');
+  assert.equal(bekStation.telemechanika.sensory, '');
+  assert.equal(
+    resolveTelemechanicsVariant(nzOffer.stations[0].telemechanika),
+    'Szafa telemechaniki - ze sterownikiem'
+  );
 
   const defaultBlocks = generateDocumentBlocksFromOffer(nzOffer);
   const teleHeading = defaultBlocks.find((b) => b.sourceKey?.endsWith(':tele:heading'));
   const teleBody = defaultBlocks.find((b) => b.sourceKey?.endsWith(':tele:body'));
   assert.equal(teleHeading?.title?.includes('RTU'), false);
-  assert.ok(teleBody?.text?.includes('Szafa telemechaniki ze sterownikiem'));
-  assert.equal(teleBody?.text?.includes('RTU'), false);
-  assert.equal(teleBody?.text?.includes('BTC'), false);
+  assert.equal(teleBody?.text, 'Szafa telemechaniki - ze sterownikiem');
 
-  const rtuSpec = applyTelemechanicsVariant(nzOffer.stations[0].telemechanika, 'RTU');
-  assert.equal(rtuSpec.wariant, 'RTU');
-  assert.ok(formatTelemechanicsDocumentText(rtuSpec).includes('RTU'));
+  const rtuSpec = applyTelemechanicsVariant(
+    nzOffer.stations[0].telemechanika,
+    'Szafa telemechaniki - ze sterownikiem RTU'
+  );
+  assert.equal(formatTelemechanicsDocumentText(rtuSpec), 'Szafa telemechaniki - ze sterownikiem RTU');
 
-  const btcSpec = applyTelemechanicsVariant(rtuSpec, 'BTC');
-  assert.equal(btcSpec.wariant, 'BTC');
-  assert.ok(formatTelemechanicsDocumentText(btcSpec).includes('BTC'));
-  assert.equal(formatTelemechanicsDocumentText(btcSpec).includes('RTU'), false);
+  const btcSpec = applyTelemechanicsVariant(
+    rtuSpec,
+    'Szafa telemechaniki - ze sterownikiem BTC'
+  );
+  assert.equal(formatTelemechanicsDocumentText(btcSpec), 'Szafa telemechaniki - ze sterownikiem BTC');
 
-  // Legacy offer with RTU7M migrates to RTU while preserving specific model
+  const noCtrlSpec = applyTelemechanicsVariant(
+    btcSpec,
+    'Szafa telemechaniki - bez sterownika'
+  );
+  assert.equal(formatTelemechanicsDocumentText(noCtrlSpec), 'Szafa telemechaniki - bez sterownika');
+
+  const reserveSpec = applyTelemechanicsVariant(
+    noCtrlSpec,
+    'Szafa telemechaniki - Rezerwa miejsca'
+  );
+  assert.equal(formatTelemechanicsDocumentText(reserveSpec), 'Szafa telemechaniki - Rezerwa miejsca');
+
+  const customSpec = applyTelemechanicsVariant(reserveSpec, 'Własny opis');
+  customSpec.sterownik = 'Szafa telemechaniki wg projektu wykonawczego';
+  assert.equal(formatTelemechanicsDocumentText(customSpec), 'Szafa telemechaniki wg projektu wykonawczego');
+
+  // Legacy offer with RTU7M migrates to RTU variant while preserving specific model
   const legacyMigrated = migrateLegacyOffer({
     id: 'legacy-rtu',
     offer_type: 'stacja_nz',
     numer_oferty: 'L. Dz. 10/01/26',
     telemechanika: { wlaczone: true, sterownik: 'RTU7M' },
   });
-  assert.equal(legacyMigrated.stations[0].telemechanika.wariant, 'RTU');
+  assert.equal(
+    legacyMigrated.stations[0].telemechanika.wariant,
+    'Szafa telemechaniki - ze sterownikiem RTU'
+  );
   assert.equal(legacyMigrated.stations[0].telemechanika.sterownik, 'RTU7M');
+  assert.equal(
+    formatTelemechanicsDocumentText(legacyMigrated.stations[0].telemechanika),
+    'Szafa telemechaniki - ze sterownikiem RTU (RTU7M)'
+  );
 });
 
 test('default offer templates resolve per-type precedence over global and hydrate fresh offers', () => {
