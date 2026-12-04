@@ -899,6 +899,7 @@ export default function LiveDocumentEditor({
                     { label: 'SN', key: `station:${currentNavStation.id}:sn:heading` },
                     { label: 'nN', key: `station:${currentNavStation.id}:nn:heading` },
                     { label: 'Pomiar', key: `station:${currentNavStation.id}:metering:heading` },
+                    { label: 'Potrzeby własne', key: `station:${currentNavStation.id}:auxpower:heading` },
                     { label: 'Telemechanika', key: `station:${currentNavStation.id}:tele:heading` },
                     { label: 'Mosty', key: `station:${currentNavStation.id}:cables:heading` },
                     { label: 'Zakres', key: `station:${currentNavStation.id}:extras:heading` },

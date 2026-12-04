@@ -22,9 +22,14 @@ import { validateOfferForExport } from './validation';
 import {
   applyLvOutgoingVariant,
   countLvOutgoingPoles,
+  countLvRegularOutgoingPoles,
+  countLvThreeSlotGeneratorPoles,
+  countLvTotalPoles,
   countMvLinearPoles,
   DEFAULT_LV_OUTGOING_VARIANT,
   getLvOutgoingVariantDisplay,
+  getLvPoleSlotMultiplier,
+  isLvThreeSlotGeneratorPole,
   LV_OUTGOING_VARIANTS,
   moveLvPoleDown,
   moveLvPoleUp,
@@ -74,7 +79,17 @@ import {
   needsLegacyMvDictionaryMigration,
   normalizeAndMigrateConstants,
 } from './mvDictionaries';
-import { StationFavorite } from './types';
+import { DEFAULT_AUXILIARY_POWER_DESCRIPTION, StationFavorite } from './types';
+import {
+  addScopeItem,
+  getScopeSectionDocumentTexts,
+  getScopeSectionItems,
+  moveScopeItemDown,
+  moveScopeItemUp,
+  removeScopeItem,
+  reorderScopeItems,
+  updateScopeItemText,
+} from './scopeLists';
 
 test('pricing parses Polish and international formats accurately', () => {
   assert.equal(parsePrice('304 000 zł'), 304000);
@@ -381,6 +396,7 @@ test('syncLvOutgoingWithCount and applyLvOutgoingVariant sync config and documen
 
   assert.ok(snHeading?.title?.includes('ROZDZIELNICA SN (6 pól)'));
   assert.ok(nnHeading?.title?.includes('16 pól odpływowych'));
+  assert.equal(nnHeading?.subtitle, undefined);
   assert.ok(
     nnTable?.table?.rows.some(
       (row) => row[1] === 'ARS3 Smart Pro 630A' && row[2] === '16'
@@ -583,7 +599,7 @@ test('multi-unit multipliers (e.g. double 300x1000 station = 2x 3.0x5.0 + 2x SN 
   assert.ok(mvHeading?.subtitle?.includes('Ilość: 2 kpl.'));
   assert.ok(mvTable);
   assert.ok(lvHeading?.title?.includes('ROZDZIELNICE nN (2 kpl. ×'));
-  assert.ok(lvHeading?.subtitle?.includes('Ilość: 2 kpl.'));
+  assert.equal(lvHeading?.subtitle, 'Ilość: 2 kpl.');
   assert.ok(lvTable);
   assert.equal(summaryTable?.table?.rows[0]?.[2], 'NZ · 2× (3.0×5.0×2.66 m)');
 });
@@ -983,5 +999,307 @@ test('authorization block includes physical signature and stamp box caption alon
   assert.equal(authBlock.authorization.person, 'Jan Kowalski');
   assert.equal(authBlock.authorization.role, 'Kierownik Działu Ofert');
   assert.equal(authBlock.authorization.signatureLabel, 'Podpis i pieczątka');
+});
+
+test('SL3-3-3: 910A generator feed bay occupies 3 NN bays per 1 unit in totals, sync, and document output', () => {
+  assert.equal(
+    isLvThreeSlotGeneratorPole({
+      id: 'g1',
+      nazwa: 'Zasilanie agregatu',
+      parametry: 'SL3-3-3: 910A (zasilanie agregatu)',
+      ilosc: '1',
+    }),
+    true
+  );
+  assert.equal(
+    getLvPoleSlotMultiplier({
+      id: 'g2',
+      nazwa: 'Pola odpływowe',
+      parametry: 'SL3-3-3: 910A (zasilanie agregatu)',
+      ilosc: '1',
+    }),
+    3
+  );
+  // Single-module SL3 630A must continue to occupy 1 slot
+  assert.equal(
+    isLvThreeSlotGeneratorPole({
+      id: 's1',
+      nazwa: 'Pola odpływowe',
+      parametry: 'SL3 630A',
+      ilosc: '2',
+    }),
+    false
+  );
+
+  const offer = createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 930/12/26');
+  offer.stations[0].rozdzielnica_nn.pola = [
+    { id: 'n1', nazwa: 'Pole zasilające', parametry: 'Rozłącznik: SIRCO 1250A', ilosc: '1' },
+    { id: 'n2', nazwa: 'Pola odpływowe (bez wkładek bezpiecznikowych)', parametry: 'ARS3 Smart Pro 630A', ilosc: '9' },
+    { id: 'n3', nazwa: 'Zasilanie agregatu', parametry: 'SL3-3-3: 910A (zasilanie agregatu)', ilosc: '1' },
+    { id: 'n4', nazwa: 'Przekładniki prądowe', parametry: 'wzorcowane do układu pomiarowego', ilosc: '1 kpl.' },
+  ];
+
+  assert.equal(countLvRegularOutgoingPoles(offer.stations[0].rozdzielnica_nn.pola), 9);
+  assert.equal(countLvThreeSlotGeneratorPoles(offer.stations[0].rozdzielnica_nn.pola), 3);
+  assert.equal(countLvTotalPoles(offer.stations[0].rozdzielnica_nn.pola), 12);
+  assert.equal(countLvOutgoingPoles(offer.stations[0].rozdzielnica_nn.pola), 12);
+
+  // Also counts 2 units of SL3-3-3 as 6 bays
+  const withTwoUnits = [
+    ...offer.stations[0].rozdzielnica_nn.pola.slice(0, 2),
+    { id: 'n3', nazwa: 'Zasilanie agregatu', parametry: 'SL3-3-3: 910A (zasilanie agregatu)', ilosc: '2' },
+  ];
+  assert.equal(countLvTotalPoles(withTwoUnits), 15);
+
+  // Syncing total NN count to 14 preserves SL3-3-3 (3 slots) and adjusts regular outgoing bays to 11
+  const synced14 = syncLvOutgoingWithCount(offer.stations[0].rozdzielnica_nn, '14');
+  assert.equal(countLvRegularOutgoingPoles(synced14.pola), 11);
+  assert.equal(countLvThreeSlotGeneratorPoles(synced14.pola), 3);
+  assert.equal(countLvTotalPoles(synced14.pola), 14);
+  assert.equal(synced14.pola.find((p) => p.id === 'n3')?.ilosc, '1');
+
+  // Changing regular outgoing apparatus variant preserves SL3-3-3 row intact
+  const withVariant = applyLvOutgoingVariant(synced14, 'ARS2 400A');
+  assert.equal(withVariant.pola.find((p) => p.id === 'n3')?.parametry, 'SL3-3-3: 910A (zasilanie agregatu)');
+  assert.equal(getLvOutgoingVariantDisplay(withVariant), 'ARS2 400A');
+
+  // Document heading counts 12 pól while keeping '1' in the SL3-3-3 table row
+  const blocks = generateDocumentBlocksFromOffer(offer);
+  const nnHeading = blocks.find((b) => b.sourceKey?.endsWith(':nn:heading'));
+  const nnTable = blocks.find((b) => b.sourceKey?.endsWith(':nn:table'));
+  assert.ok(nnHeading?.title?.includes('ROZDZIELNICA nN (12 pól)'));
+  assert.ok(
+    nnTable?.table?.rows.some(
+      (row) => row[1] === 'SL3-3-3: 910A (zasilanie agregatu)' && row[2] === '1'
+    )
+  );
+});
+
+test('migrateLegacyOffer preserves legacy 9x ARS + 1x SL3-3-3: 910A as 12 NN bays total', () => {
+  const migrated = migrateLegacyOffer({
+    id: 'seed-sl333',
+    offer_type: 'stacja_nz',
+    numer_oferty: 'L. Dz. 154/06/26',
+    rozdzielnica_nn: {
+      ilosc_pol: '12',
+      rozlacznik_zasilajacy: '1250A',
+      rozlacznik_niestandardowy_opis: 'SIRCO 1250A',
+      przydzial_630a: '9 x ARS3 Smart pro 630A',
+      przydzial_400a: '1 x SL3-3-3: 910A (zasilanie agregatu)',
+    },
+  });
+
+  const nn = migrated.stations[0].rozdzielnica_nn;
+  assert.equal(countLvRegularOutgoingPoles(nn.pola), 9);
+  assert.equal(countLvThreeSlotGeneratorPoles(nn.pola), 3);
+  assert.equal(countLvTotalPoles(nn.pola), 12);
+});
+
+test('potrzeby wlasne defaults to NIE, keeps legacy compatibility, and renders exact user description only when TAK', () => {
+  // 1. New default offers (NZ, BEK, komponenty) default to NIE and exclude the section from generated documents
+  for (const tplType of ['stacja_nz', 'stacja_bek', 'komponenty'] as const) {
+    const offer = createDefaultUnifiedOffer(tplType, 'L. Dz. 940/12/26');
+    assert.equal(offer.stations[0].potrzeby_wlasne?.wlaczone, false);
+    assert.equal(offer.stations[0].potrzeby_wlasne?.opis, DEFAULT_AUXILIARY_POWER_DESCRIPTION);
+
+    const blocks = generateDocumentBlocksFromOffer(offer);
+    assert.equal(
+      blocks.some((b) => b.sourceKey?.includes(':auxpower:')),
+      false,
+      `${tplType} default offer must omit auxiliary power section when NIE`
+    );
+  }
+
+  // 2. Legacy offers missing potrzeby_wlasne migrate safely to NIE without altering document output
+  const legacyOffer = migrateLegacyOffer({
+    id: 'legacy-no-aux',
+    offer_type: 'stacja_nz',
+    numer_oferty: 'L. Dz. 101/01/25',
+    klient_nazwa: 'KLIENT HISTORYCZNY',
+  });
+  assert.equal(legacyOffer.stations[0].potrzeby_wlasne?.wlaczone, false);
+  assert.equal(legacyOffer.stations[0].potrzeby_wlasne?.opis, DEFAULT_AUXILIARY_POWER_DESCRIPTION);
+  assert.equal(
+    generateDocumentBlocksFromOffer(legacyOffer).some((b) => b.sourceKey?.includes(':auxpower:')),
+    false
+  );
+
+  // 3. Enabling TAK passes exact multi-line custom text to document and syncs cleanly without overwriting on reload
+  const offerTak = createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 941/12/26');
+  const customDesc =
+    'Rozdzielnica potrzeb własnych RPW 230/400V z ochronnikiem B+C.\nTransformator potrzeb własnych TPW 63 kVA 15/0,4 kV Dyn5.';
+  offerTak.stations[0].potrzeby_wlasne = {
+    wlaczone: true,
+    opis: customDesc,
+  };
+
+  const blocksTak = generateDocumentBlocksFromOffer(offerTak);
+  const auxHeading = blocksTak.find((b) => b.sourceKey?.endsWith(':auxpower:heading'));
+  const auxBody = blocksTak.find((b) => b.sourceKey?.endsWith(':auxpower:body'));
+  assert.ok(auxHeading?.title?.includes('ROZDZIELNICA POTRZEB WŁASNYCH + TRANSFORMATOR POTRZEB WŁASNYCH'));
+  assert.equal(auxBody?.text, customDesc);
+
+  // Save/reload round-trip must preserve custom text (and even an intentionally cleared string) without overwriting
+  const reloadedTak = migrateLegacyOffer(JSON.parse(JSON.stringify(offerTak)));
+  assert.equal(reloadedTak.stations[0].potrzeby_wlasne?.wlaczone, true);
+  assert.equal(reloadedTak.stations[0].potrzeby_wlasne?.opis, customDesc);
+
+  const clearedOpisOffer = createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 942/12/26');
+  clearedOpisOffer.stations[0].potrzeby_wlasne = { wlaczone: false, opis: '' };
+  const reloadedCleared = migrateLegacyOffer(JSON.parse(JSON.stringify(clearedOpisOffer)));
+  assert.equal(reloadedCleared.stations[0].potrzeby_wlasne?.opis, '');
+
+  // 4. SyncDocumentWithOffer inserts auxpower when toggled TAK and removes it when toggled back to NIE
+  const initialSynced = syncDocumentWithOffer(createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 943/12/26')).offer;
+  assert.equal(
+    initialSynced.documentState?.blocks.some((b) => b.sourceKey?.includes(':auxpower:')),
+    false
+  );
+  initialSynced.stations[0].potrzeby_wlasne = { wlaczone: true, opis: customDesc };
+  const afterTakSynced = syncDocumentWithOffer(initialSynced).offer;
+  assert.equal(
+    afterTakSynced.documentState?.blocks.find((b) => b.sourceKey?.endsWith(':auxpower:body'))?.text,
+    customDesc
+  );
+  afterTakSynced.stations[0].potrzeby_wlasne = { wlaczone: false, opis: customDesc };
+  const afterNieSynced = syncDocumentWithOffer(afterTakSynced).offer;
+  assert.equal(
+    afterNieSynced.documentState?.blocks.some((b) => b.sourceKey?.includes(':auxpower:')),
+    false
+  );
+
+  // 5. Favorites save & instantiation preserve both wlaczone and opis independently
+  const fav: StationFavorite = {
+    id: 'fav-aux-test',
+    name: 'NZ z potrzebami własnymi',
+    stationType: 'NZ',
+    isDefault: false,
+    station: sanitizeStationForFavorite(offerTak.stations[0], 'NZ'),
+  };
+  assert.equal(fav.station.potrzeby_wlasne?.wlaczone, true);
+  assert.equal(fav.station.potrzeby_wlasne?.opis, customDesc);
+
+  const instantiated = instantiateStationFromFavorite(fav, 0);
+  assert.equal(instantiated.potrzeby_wlasne?.wlaczone, true);
+  assert.equal(instantiated.potrzeby_wlasne?.opis, customDesc);
+
+  // Editing instantiated offer must not mutate favorite
+  instantiated.potrzeby_wlasne!.opis = 'Zmieniony opis tylko w ofercie';
+  assert.equal(fav.station.potrzeby_wlasne?.opis, customDesc);
+});
+
+test('dynamic dodatkowe_elementy and dostawa_nie_obejmuje migrate legacy offers, preserve order, skip blanks, and isolate edits/favorites', () => {
+  // 1. Legacy offer shape ({ selected, custom } without items) upgrades transparently in exact order
+  const legacyOffer = migrateLegacyOffer({
+    id: 'legacy-scope-1',
+    offer_type: 'stacja_nz',
+    numer_oferty: 'L. Dz. 950/12/26',
+    dodatkowe_elementy: {
+      selected: ['Pozycja A', 'Pozycja B'],
+      custom: 'Opis własny C',
+    },
+    dostawa_nie_obejmuje: {
+      selected: ['Wyłączenie 1'],
+      custom: 'Wyłączenie własne 2',
+    },
+  });
+
+  const legacyExtras = getScopeSectionItems(legacyOffer.stations[0].dodatkowe_elementy);
+  const legacyExcls = getScopeSectionItems(legacyOffer.stations[0].dostawa_nie_obejmuje);
+  assert.deepEqual(
+    legacyExtras.map((i) => i.tekst),
+    ['Pozycja A', 'Pozycja B', 'Opis własny C']
+  );
+  assert.deepEqual(
+    legacyExcls.map((i) => i.tekst),
+    ['Wyłączenie 1', 'Wyłączenie własne 2']
+  );
+
+  // 2. Dynamic add / edit / remove / reorder work independently on each section
+  let extras = addScopeItem(legacyOffer.stations[0].dodatkowe_elementy, 'ext-new-1', 'Pozycja D');
+  extras = updateScopeItemText(extras, legacyExtras[1].id, 'Pozycja B (zmieniona)');
+  extras = addScopeItem(extras, 'ext-blank', '   '); // whitespace-only field
+  extras = removeScopeItem(extras, legacyExtras[0].id); // delete 'Pozycja A'
+  extras = moveScopeItemDown(extras, 0); // swap B(zmieniona) with C
+  extras = moveScopeItemUp(extras, 2); // move D up
+  extras = reorderScopeItems(extras, 1, 0); // place D first -> ['Pozycja D', 'Opis własny C', 'Pozycja B (zmieniona)', '   ']
+
+  legacyOffer.stations[0].dodatkowe_elementy = extras;
+  // Removing or editing in extras must NOT touch dostawa_nie_obejmuje
+  assert.deepEqual(
+    getScopeSectionItems(legacyOffer.stations[0].dostawa_nie_obejmuje).map((i) => i.tekst),
+    ['Wyłączenie 1', 'Wyłączenie własne 2']
+  );
+
+  // Document skips blank field ('   ') while preserving exact order of non-empty items
+  const docBlocks = generateDocumentBlocksFromOffer(legacyOffer);
+  const extrasHeading = docBlocks.find((b) => b.sourceKey?.endsWith(':extras:heading'));
+  const extrasList = docBlocks.find((b) => b.sourceKey?.endsWith(':extras:list'));
+  const exclHeading = docBlocks.find((b) => b.sourceKey?.endsWith(':exclusions:heading'));
+  assert.ok(extrasHeading?.title?.endsWith('— DOSTAWA OBEJMUJE'));
+  assert.equal(exclHeading?.title, 'DOSTAWA NIE OBEJMUJE');
+  assert.deepEqual(
+    (extrasList?.items || []).map((i) => i.text),
+    ['Pozycja D', 'Opis własny C', 'Pozycja B (zmieniona)']
+  );
+
+  // 3. Reloading saved offer restores exact list including blank draft row and never resurrects deleted legacy items
+  const reloaded = migrateLegacyOffer(JSON.parse(JSON.stringify(legacyOffer)));
+  assert.deepEqual(
+    getScopeSectionItems(reloaded.stations[0].dodatkowe_elementy).map((i) => i.tekst),
+    ['Pozycja D', 'Opis własny C', 'Pozycja B (zmieniona)', '   ']
+  );
+
+  // 4. Empty or all-blank sections emit zero heading/list blocks and stay empty across save/reload
+  reloaded.stations[0].dodatkowe_elementy = { items: [], selected: [], custom: '' };
+  reloaded.stations[0].dostawa_nie_obejmuje = {
+    items: [{ id: 'exc-empty', tekst: '   ' }],
+    selected: [],
+    custom: '',
+  };
+  assert.deepEqual(getScopeSectionDocumentTexts(reloaded.stations[0].dodatkowe_elementy), []);
+  assert.deepEqual(getScopeSectionDocumentTexts(reloaded.stations[0].dostawa_nie_obejmuje), []);
+
+  const emptyReloaded = migrateLegacyOffer(JSON.parse(JSON.stringify(reloaded)));
+  assert.deepEqual(getScopeSectionItems(emptyReloaded.stations[0].dodatkowe_elementy), []);
+  const emptyDocBlocks = generateDocumentBlocksFromOffer(emptyReloaded);
+  assert.equal(emptyDocBlocks.some((b) => b.sourceKey?.includes(':extras:')), false);
+  assert.equal(emptyDocBlocks.some((b) => b.sourceKey?.includes(':exclusions:')), false);
+
+  // 5. Favorites save & instantiate preserve exact dynamic order with isolated fresh IDs
+  const favSource = createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 951/12/26').stations[0];
+  favSource.dodatkowe_elementy = {
+    items: [
+      { id: 'f-e1', tekst: 'Pierwszy element z ulubionej' },
+      { id: 'f-e2', tekst: 'Drugi element z ulubionej' },
+    ],
+    selected: [],
+    custom: '',
+  };
+  favSource.dostawa_nie_obejmuje = {
+    items: [{ id: 'f-x1', tekst: 'Wyłączenie z ulubionej' }],
+    selected: [],
+    custom: '',
+  };
+  const fav: StationFavorite = {
+    id: 'fav-scope-dyn',
+    name: 'NZ dynamiczny zakres',
+    stationType: 'NZ',
+    isDefault: false,
+    station: sanitizeStationForFavorite(favSource, 'NZ'),
+  };
+  const instantiated = instantiateStationFromFavorite(fav, 0);
+  assert.deepEqual(
+    getScopeSectionItems(instantiated.dodatkowe_elementy).map((i) => i.tekst),
+    ['Pierwszy element z ulubionej', 'Drugi element z ulubionej']
+  );
+  assert.deepEqual(
+    getScopeSectionItems(instantiated.dostawa_nie_obejmuje).map((i) => i.tekst),
+    ['Wyłączenie z ulubionej']
+  );
+  assert.notEqual(
+    getScopeSectionItems(instantiated.dodatkowe_elementy)[0].id,
+    getScopeSectionItems(fav.station.dodatkowe_elementy)[0].id
+  );
 });
 

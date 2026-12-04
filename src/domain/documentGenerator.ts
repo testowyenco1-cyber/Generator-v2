@@ -5,6 +5,7 @@
 
 import {
   BuildingSpec,
+  DEFAULT_AUXILIARY_POWER_DESCRIPTION,
   DocumentBlock,
   DocumentBulletItem,
   LvSwitchgearSpec,
@@ -15,10 +16,12 @@ import {
 import { computeOfferTotals, formatPLN, formatPriceField, parsePrice } from './pricing';
 import { makeId, splitDoorAndVentilationLines } from './migration';
 import {
-  countLvOutgoingPoles,
+  countLvTotalPoles,
   countMvTotalPoles,
   formatLvOutgoingPolesLabel,
+  formatLvTotalPolesLabel,
   formatMvTotalPolesLabel,
+  hasLvThreeSlotGeneratorPole,
   parsePoleCount,
 } from './switchgear';
 import { formatTelemechanicsDocumentText } from './telemechanics';
@@ -33,6 +36,7 @@ import {
   parseUnitMultiplier,
   pluralizePolishBuildings,
 } from './multiUnit';
+import { getScopeSectionDocumentTexts } from './scopeLists';
 
 export function hashBlockContent(block: Omit<DocumentBlock, 'id' | 'lastSyncedHash' | 'isManuallyEdited' | 'pageBreakBefore'>): string {
   const payload = JSON.stringify({
@@ -499,14 +503,13 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
       headingTitle: string
     ) => {
       const qty = parseUnitMultiplier(nn.ilosc_sztuk);
-      const baseSub = `Rozłącznik zasilający: ${nn.rozlacznik_niestandardowy_opis || nn.rozlacznik_zasilajacy}`;
       blocks.push(
         makeGeneratedBlock(`${keyScope}:nn:heading`, {
           kind: 'heading',
           level: headingLevel,
           keepWithNext: true,
           title: headingTitle,
-          subtitle: qty > 1 ? `Ilość: ${qty} kpl. · ${baseSub}` : baseSub,
+          ...(qty > 1 ? { subtitle: `Ilość: ${qty} kpl.` } : {}),
         })
       );
 
@@ -535,11 +538,15 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
       if (lvUnits.length === 1) {
         const nn = lvUnits[0];
         const qty = parseUnitMultiplier(nn.ilosc_sztuk);
-        const nnOutgoingCount =
+        const nnHasThreeSlotGen =
+          nn.pola && nn.pola.length > 0 ? hasLvThreeSlotGeneratorPole(nn.pola) : false;
+        const nnTotalCount =
           nn.pola && nn.pola.length > 0
-            ? countLvOutgoingPoles(nn.pola)
+            ? countLvTotalPoles(nn.pola)
             : parsePoleCount(nn.ilosc_pol) ?? 12;
-        const iloscPolLabel = formatLvOutgoingPolesLabel(nnOutgoingCount);
+        const iloscPolLabel = nnHasThreeSlotGen
+          ? formatLvTotalPolesLabel(nnTotalCount)
+          : formatLvOutgoingPolesLabel(nnTotalCount);
         const title =
           qty > 1
             ? `${numStr} — ROZDZIELNICE nN (${qty} kpl. × ${iloscPolLabel})`
@@ -557,11 +564,15 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
         );
         lvUnits.forEach((nn, uIdx) => {
           const qty = parseUnitMultiplier(nn.ilosc_sztuk);
-          const nnOutgoingCount =
+          const nnHasThreeSlotGen =
+            nn.pola && nn.pola.length > 0 ? hasLvThreeSlotGeneratorPole(nn.pola) : false;
+          const nnTotalCount =
             nn.pola && nn.pola.length > 0
-              ? countLvOutgoingPoles(nn.pola)
+              ? countLvTotalPoles(nn.pola)
               : parsePoleCount(nn.ilosc_pol) ?? 12;
-          const iloscPolLabel = formatLvOutgoingPolesLabel(nnOutgoingCount);
+          const iloscPolLabel = nnHasThreeSlotGen
+            ? formatLvTotalPolesLabel(nnTotalCount)
+            : formatLvOutgoingPolesLabel(nnTotalCount);
           const unitName = nn.nazwa?.trim() || `Rozdzielnica nN ${uIdx + 1}`;
           const qtyBadge = qty > 1 ? ` (${qty} kpl.)` : '';
           emitSingleLvUnit(
@@ -594,6 +605,29 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
           text:
             st.tablica_licznikowa_tekst ||
             'Zintegrowana tablica licznikowa uchylna z listwą kontrolno-pomiarową (SKa), przygotowana fabrycznie pod montaż układów pomiarowych ZE.',
+        })
+      );
+    }
+
+    // Auxiliary power switchgear + transformer (only when TAK)
+    if (st.potrzeby_wlasne?.wlaczone) {
+      const numStr = String(secNum++).padStart(2, '0');
+      blocks.push(
+        makeGeneratedBlock(`${prefix}:auxpower:heading`, {
+          kind: 'heading',
+          level: 2,
+          keepWithNext: true,
+          title: `${numStr} — ROZDZIELNICA POTRZEB WŁASNYCH + TRANSFORMATOR POTRZEB WŁASNYCH`,
+        })
+      );
+      blocks.push(
+        makeGeneratedBlock(`${prefix}:auxpower:body`, {
+          kind: 'paragraph',
+          keepWithNext: false,
+          text:
+            st.potrzeby_wlasne.opis !== undefined
+              ? st.potrzeby_wlasne.opis
+              : DEFAULT_AUXILIARY_POWER_DESCRIPTION,
         })
       );
     }
@@ -659,19 +693,13 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
     }
 
     // Additional elements
-    const extraItems: DocumentBulletItem[] = [];
-    (st.dodatkowe_elementy?.selected || []).forEach((item, i) => {
-      if (item && item.trim()) {
-        extraItems.push({ id: `ext-${i}`, text: item.trim(), accent: 'emerald' });
-      }
-    });
-    if (st.dodatkowe_elementy?.custom?.trim()) {
-      extraItems.push({
-        id: 'ext-custom',
-        text: st.dodatkowe_elementy.custom.trim(),
+    const extraItems: DocumentBulletItem[] = getScopeSectionDocumentTexts(st.dodatkowe_elementy).map(
+      (text, i) => ({
+        id: `ext-${i}`,
+        text,
         accent: 'emerald',
-      });
-    }
+      })
+    );
     if (extraItems.length > 0) {
       const numStr = String(secNum++).padStart(2, '0');
       blocks.push(
@@ -679,7 +707,7 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
           kind: 'heading',
           level: 2,
           keepWithNext: true,
-          title: `${numStr} — DOSTARCZANE ELEMENTY DODATKOWE (W ZAKRESIE DOSTAWY)`,
+          title: `${numStr} — DOSTAWA OBEJMUJE`,
         })
       );
       blocks.push(
@@ -692,26 +720,20 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
     }
 
     // Exclusions
-    const exclItems: DocumentBulletItem[] = [];
-    (st.dostawa_nie_obejmuje?.selected || []).forEach((item, i) => {
-      if (item && item.trim()) {
-        exclItems.push({ id: `exc-${i}`, text: item.trim(), accent: 'rose' });
-      }
-    });
-    if (st.dostawa_nie_obejmuje?.custom?.trim()) {
-      exclItems.push({
-        id: 'exc-custom',
-        text: st.dostawa_nie_obejmuje.custom.trim(),
-        accent: 'rose',
-      });
-    }
+    const exclItems: DocumentBulletItem[] = getScopeSectionDocumentTexts(
+      st.dostawa_nie_obejmuje
+    ).map((text, i) => ({
+      id: `exc-${i}`,
+      text,
+      accent: 'rose',
+    }));
     if (exclItems.length > 0) {
       blocks.push(
         makeGeneratedBlock(`${prefix}:exclusions:heading`, {
           kind: 'heading',
           level: 3,
           keepWithNext: true,
-          title: 'ZAKRES WYŁĄCZONY Z DOSTAWY (POZA ZAKRESEM)',
+          title: 'DOSTAWA NIE OBEJMUJE',
         })
       );
       blocks.push(

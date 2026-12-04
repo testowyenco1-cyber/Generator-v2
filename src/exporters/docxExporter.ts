@@ -298,17 +298,20 @@ function blockToDocxChildren(block: DocumentBlock): Array<Paragraph | Table> {
     }
 
     case 'paragraph': {
+      const lines = (block.text || '').split('\n');
       nodes.push(
         new Paragraph({
           spacing: { before: 40, after: 100 },
-          children: [
-            new TextRun({
-              text: block.text || '',
-              size: 20,
-              color: SLATE_DARK,
-              font: 'Calibri',
-            }),
-          ],
+          children: lines.map(
+            (line, idx) =>
+              new TextRun({
+                text: line,
+                break: idx > 0 ? 1 : undefined,
+                size: 20,
+                color: SLATE_DARK,
+                font: 'Calibri',
+              })
+          ),
         })
       );
       break;

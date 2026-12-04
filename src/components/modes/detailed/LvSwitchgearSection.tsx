@@ -6,18 +6,29 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Copy, GripVertical, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { ConstantLists } from '../../../domain/constants';
-import { LvPole, LvSwitchgearSpec, StationItem } from '../../../domain/types';
+import {
+  DEFAULT_AUXILIARY_POWER_DESCRIPTION,
+  LvPole,
+  LvSwitchgearSpec,
+  StationItem,
+} from '../../../domain/types';
 import { makeId } from '../../../domain/migration';
 import {
   applyLvOutgoingVariant,
-  countLvOutgoingPoles,
+  countLvRegularOutgoingPoles,
+  countLvThreeSlotGeneratorPoles,
+  countLvThreeSlotGeneratorUnits,
+  countLvTotalPoles,
   DEFAULT_LV_OUTGOING_VARIANT,
   getLvOutgoingVariantDisplay,
+  getLvPoleSlotMultiplier,
   isCanonicalLvVariant,
   isLvOutgoingPole,
+  isLvThreeSlotGeneratorPole,
   LV_OUTGOING_VARIANTS,
   moveLvPoleDown,
   moveLvPoleUp,
+  parsePoleCount,
   reorderLvPoles,
   syncLvOutgoingWithCount,
 } from '../../../domain/switchgear';
@@ -86,11 +97,13 @@ export default function LvSwitchgearSection({
   };
 
   const applyNextPoles = (nextPola: LvPole[]) => {
-    const outgoingCount = countLvOutgoingPoles(nextPola);
-    const hasOutgoing = nextPola.some(isLvOutgoingPole);
+    const totalCount = countLvTotalPoles(nextPola);
+    const hasCountableBays = nextPola.some(
+      (p) => isLvOutgoingPole(p) || isLvThreeSlotGeneratorPole(p)
+    );
     updateNn({
       pola: nextPola,
-      ...(hasOutgoing ? { ilosc_pol: String(outgoingCount) } : {}),
+      ...(hasCountableBays ? { ilosc_pol: String(totalCount) } : {}),
     });
   };
 
@@ -105,6 +118,18 @@ export default function LvSwitchgearSection({
         id: makeId('nn-pole'),
         nazwa: 'Pola odpływowe (bez wkładek bezpiecznikowych)',
         parametry: nn.typ_pola_odplywowego || DEFAULT_LV_OUTGOING_VARIANT,
+        ilosc: '1',
+      },
+    ]);
+  };
+
+  const addGeneratorPole = () => {
+    applyNextPoles([
+      ...nn.pola,
+      {
+        id: makeId('nn-pole'),
+        nazwa: 'Zasilanie agregatu',
+        parametry: 'SL3-3-3: 910A (zasilanie agregatu)',
         ilosc: '1',
       },
     ]);
@@ -127,7 +152,10 @@ export default function LvSwitchgearSection({
     applyNextPoles(reorderLvPoles(nn.pola, fromIndex, toIndex));
   };
 
-  const outgoingPolesCount = countLvOutgoingPoles(nn.pola);
+  const regularOutgoingCount = countLvRegularOutgoingPoles(nn.pola);
+  const threeSlotUnitsCount = countLvThreeSlotGeneratorUnits(nn.pola);
+  const threeSlotPolesCount = countLvThreeSlotGeneratorPoles(nn.pola);
+  const totalPolesCount = countLvTotalPoles(nn.pola);
   const currentVariantDisplay = getLvOutgoingVariantDisplay(nn);
   const hasLegacyVariant =
     Boolean(currentVariantDisplay) && !isCanonicalLvVariant(currentVariantDisplay);
@@ -163,7 +191,7 @@ export default function LvSwitchgearSection({
                   {lvUnits.map((unit, idx) => {
                     const active = idx === safeIdx;
                     const qty = parseUnitMultiplier(unit.ilosc_sztuk);
-                    const outCount = countLvOutgoingPoles(unit.pola);
+                    const unitTotalCount = countLvTotalPoles(unit.pola);
                     return (
                       <button
                         key={unit.id || idx}
@@ -176,7 +204,7 @@ export default function LvSwitchgearSection({
                         }`}
                       >
                         {unit.nazwa?.trim() || `Rozdzielnica nN ${idx + 1}`} ·{' '}
-                        {qty > 1 ? `${qty}× ` : ''}({outCount} pól odpł.)
+                        {qty > 1 ? `${qty}× ` : ''}({unitTotalCount} pól nN)
                       </button>
                     );
                   })}
@@ -239,7 +267,7 @@ export default function LvSwitchgearSection({
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-4">
               <div>
                 <label htmlFor="nn-ilosc" className="mb-1 block text-xs font-semibold text-slate-700">
-                  Ilość pól odpływowych nN
+                  {threeSlotPolesCount > 0 ? 'Ilość pól nN (łącznie)' : 'Ilość pól odpływowych nN'}
                 </label>
                 <input
                   id="nn-ilosc"
@@ -250,6 +278,11 @@ export default function LvSwitchgearSection({
                   }
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm tabular-nums focus:border-[#004a99] focus:outline-none"
                 />
+                {threeSlotPolesCount > 0 && (
+                  <p className="mt-1 text-[11px] font-medium text-amber-700">
+                    w tym SL3-3-3: {threeSlotUnitsCount} szt. = {threeSlotPolesCount} pola
+                  </p>
+                )}
               </div>
               <div>
                 <label
@@ -315,29 +348,54 @@ export default function LvSwitchgearSection({
                     data-testid="nn-outgoing-poles-counter"
                     className="text-xs font-bold uppercase tracking-wide text-slate-600"
                   >
-                    Sekcje i pola nN — pola odpływowe: {outgoingPolesCount}{' '}
-                    <span className="font-normal normal-case text-slate-500">
-                      (sekcji w tabeli: {nn.pola.length})
-                    </span>
+                    {threeSlotPolesCount > 0 ? (
+                      <>
+                        Sekcje i pola nN — łącznie pól nN: {totalPolesCount}{' '}
+                        <span className="font-normal normal-case text-slate-500">
+                          (odpływowe: {regularOutgoingCount} + SL3-3-3: {threeSlotUnitsCount} szt. ={' '}
+                          {threeSlotPolesCount} pola · sekcji w tabeli: {nn.pola.length})
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        Sekcje i pola nN — pola odpływowe: {totalPolesCount}{' '}
+                        <span className="font-normal normal-case text-slate-500">
+                          (sekcji w tabeli: {nn.pola.length})
+                        </span>
+                      </>
+                    )}
                   </span>
                   <p className="mt-0.5 text-[11px] text-slate-500">
                     Przeciągnij wiersz za uchwyt lub użyj przycisków ↑/↓, aby zmienić kolejność pól w ofercie i wydruku.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={addPole}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#004a99]/30 bg-blue-50/70 px-3 py-1.5 text-xs font-semibold text-[#004a99] hover:bg-blue-100 transition-colors"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Dodaj pole nN</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={addGeneratorPole}
+                    className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50/80 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 transition-colors"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Dodaj SL3-3-3 (3 pola)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={addPole}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#004a99]/30 bg-blue-50/70 px-3 py-1.5 text-xs font-semibold text-[#004a99] hover:bg-blue-100 transition-colors"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Dodaj pole nN</span>
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-2" data-testid="nn-poles-list">
                 {nn.pola.map((pole, idx) => {
                   const isDragging = draggedPoleIdx === idx;
                   const isDropTarget = dragOverPoleIdx === idx && draggedPoleIdx !== null && draggedPoleIdx !== idx;
+                  const poleMultiplier = getLvPoleSlotMultiplier(pole);
+                  const poleUnits = parsePoleCount(pole.ilosc) ?? 0;
+                  const poleSlots = poleUnits * poleMultiplier;
                   return (
                     <div
                       key={pole.id || idx}
@@ -439,8 +497,17 @@ export default function LvSwitchgearSection({
                           />
                         </div>
                         <div className="sm:col-span-2">
-                          <label className="mb-1 block text-xs font-semibold text-slate-700">
-                            Ilość
+                          <label className="mb-1 flex items-center justify-between gap-1 text-xs font-semibold text-slate-700">
+                            <span>Ilość</span>
+                            {poleMultiplier > 1 && (
+                              <span
+                                data-testid={`nn-pole-multiplier-${idx}`}
+                                className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-800"
+                                title={`1 szt. zajmuje ${poleMultiplier} pola nN`}
+                              >
+                                = {poleSlots} pola
+                              </span>
+                            )}
                           </label>
                           <input
                             type="text"
@@ -565,6 +632,123 @@ export default function LvSwitchgearSection({
           </div>
         )}
       </section>
+
+      {/* Rozdzielnica potrzeb własnych + Transformator potrzeb własnych */}
+      {(() => {
+        const auxPower = {
+          wlaczone: Boolean(station.potrzeby_wlasne?.wlaczone ?? false),
+          opis:
+            station.potrzeby_wlasne?.opis !== undefined && station.potrzeby_wlasne?.opis !== null
+              ? station.potrzeby_wlasne.opis
+              : DEFAULT_AUXILIARY_POWER_DESCRIPTION,
+        };
+        const updateAuxPower = (patch: Partial<typeof auxPower>) => {
+          onChangeStation({
+            ...station,
+            potrzeby_wlasne: {
+              ...auxPower,
+              ...patch,
+            },
+          });
+        };
+
+        return (
+          <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+              <h3 className="text-sm font-bold text-slate-900">
+                Rozdzielnica potrzeb własnych + Transformator potrzeb własnych
+              </h3>
+              <span
+                className={`text-xs font-semibold ${
+                  auxPower.wlaczone ? 'text-[#004a99]' : 'text-slate-500'
+                }`}
+              >
+                {auxPower.wlaczone
+                  ? 'TAK — uwzględnione w ofercie'
+                  : 'NIE — nie uwzględniono'}
+              </span>
+            </div>
+
+            <div className="flex flex-col gap-4 md:flex-row md:items-start">
+              <div className="shrink-0 md:w-52 space-y-2">
+                <span className="block text-xs font-semibold text-slate-700">
+                  Uwzględnienie w konfiguracji
+                </span>
+                <div
+                  role="group"
+                  aria-label="Rozdzielnica potrzeb własnych + Transformator potrzeb własnych"
+                  className="inline-flex w-full rounded-lg border border-slate-300 bg-slate-50 p-1"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={!auxPower.wlaczone}
+                    onClick={() => updateAuxPower({ wlaczone: false })}
+                    className={`flex-1 rounded-md px-3 py-1.5 text-xs font-bold transition-colors ${
+                      !auxPower.wlaczone
+                        ? 'bg-slate-800 text-white shadow-sm'
+                        : 'text-slate-600 hover:bg-white hover:text-slate-900'
+                    }`}
+                  >
+                    NIE
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={auxPower.wlaczone}
+                    onClick={() => updateAuxPower({ wlaczone: true })}
+                    className={`flex-1 rounded-md px-3 py-1.5 text-xs font-bold transition-colors ${
+                      auxPower.wlaczone
+                        ? 'bg-[#004a99] text-white shadow-sm'
+                        : 'text-slate-600 hover:bg-white hover:text-slate-900'
+                    }`}
+                  >
+                    TAK
+                  </button>
+                </div>
+                <p className="text-[11px] leading-snug text-slate-500">
+                  {auxPower.wlaczone
+                    ? 'Punkt pojawi się w wygenerowanej ofercie i na wydruku z dokładną treścią opisu.'
+                    : 'Przy wyborze NIE punkt nie pojawia się w wygenerowanej treści oferty.'}
+                </p>
+              </div>
+
+              <div className="flex-1 w-full">
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="aux-power-opis"
+                    className="text-xs font-semibold text-slate-700"
+                  >
+                    Opis wyposażenia i parametrów (dowolna edycja)
+                  </label>
+                  {onAiEnhance && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onAiEnhance(
+                          auxPower.opis || DEFAULT_AUXILIARY_POWER_DESCRIPTION,
+                          'Opis rozdzielnicy potrzeb własnych oraz transformatora potrzeb własnych stacji transformatorowej',
+                          (val) => updateAuxPower({ opis: val })
+                        )
+                      }
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#004a99] hover:underline"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <span>Ulepsz z AI</span>
+                    </button>
+                  )}
+                </div>
+                <textarea
+                  id="aux-power-opis"
+                  rows={3}
+                  value={auxPower.opis}
+                  onChange={(e) => updateAuxPower({ opis: e.target.value })}
+                  placeholder={DEFAULT_AUXILIARY_POWER_DESCRIPTION}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#004a99] focus:outline-none focus:ring-2 focus:ring-[#004a99]/20"
+                />
+              </div>
+            </div>
+          </section>
+        );
+      })()}
     </div>
   );
 }

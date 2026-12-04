@@ -159,6 +159,8 @@ export const DEFAULT_CONSTANT_LISTS: ConstantLists = {
     'ARS3 630A',
     'NSL2 400A',
     'NSL3 630A',
+    'SL3-3-3: 910A (zasilanie agregatu)',
+    'SL3-3-3: 400A (zasilanie agregatu)',
   ],
   konstrukcje_budynku: [
     'żelbetowa z betonu C35/45',

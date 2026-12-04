@@ -4,7 +4,9 @@
  */
 
 import {
+  AuxiliaryPowerSpec,
   BuildingSpec,
+  DEFAULT_AUXILIARY_POWER_DESCRIPTION,
   DEFAULT_LV_POLES,
   DEFAULT_MV_EXTRA,
   DEFAULT_MV_POLES,
@@ -24,6 +26,7 @@ import {
   resolveTelemechanicsVariant,
 } from './telemechanics';
 import { parseUnitMultiplier } from './multiUnit';
+import { normalizeScopeSection } from './scopeLists';
 
 export function makeId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).substring(2, 9)}`;
@@ -148,12 +151,73 @@ function normalizeMvSwitchgear(raw: any, index = 0): StationItem['rozdzielnica_s
   return baseSpec;
 }
 
+function parseLegacyLvAssignmentRow(rawText: string): { qty: string; parametry: string } | null {
+  const clean = String(rawText || '').trim();
+  if (!clean) return null;
+  const match = clean.match(/^(\d+)\s*[x×]\s*(.+)$/i);
+  if (match) {
+    return { qty: match[1], parametry: match[2].trim() };
+  }
+  return { qty: '1', parametry: clean };
+}
+
 function normalizeLvSwitchgear(raw: any, index = 0): StationItem['rozdzielnica_nn'] {
   const nn = raw || {};
   const hasExplicitPoles = Array.isArray(nn.pola) && nn.pola.length > 0;
-  const rawPoles = hasExplicitPoles
-    ? nn.pola
-    : DEFAULT_LV_POLES.map((p) => ({ ...p }));
+  const legacy630 = !hasExplicitPoles ? parseLegacyLvAssignmentRow(nn.przydzial_630a) : null;
+  const legacy400 = !hasExplicitPoles ? parseLegacyLvAssignmentRow(nn.przydzial_400a) : null;
+
+  let rawPoles: any[];
+  if (hasExplicitPoles) {
+    rawPoles = nn.pola;
+  } else if (legacy630 || legacy400) {
+    rawPoles = [
+      {
+        id: 'nn-pole-1',
+        nazwa: 'Pole zasilające',
+        parametry: nn.rozlacznik_niestandardowy_opis
+          ? `Rozłącznik: ${nn.rozlacznik_niestandardowy_opis}`
+          : 'Rozłącznik: SIRCO 1250A',
+        ilosc: '1',
+      },
+      ...(legacy630
+        ? [
+            {
+              id: 'nn-pole-2',
+              nazwa: 'Pola odpływowe (bez wkładek bezpiecznikowych)',
+              parametry: legacy630.parametry,
+              ilosc: legacy630.qty,
+            },
+          ]
+        : []),
+      ...(legacy400
+        ? [
+            {
+              id: 'nn-pole-3',
+              nazwa: /agregat/i.test(legacy400.parametry)
+                ? 'Zasilanie agregatu'
+                : 'Pola odpływowe (bez wkładek bezpiecznikowych)',
+              parametry: legacy400.parametry,
+              ilosc: legacy400.qty,
+            },
+          ]
+        : []),
+      {
+        id: 'nn-pole-4',
+        nazwa: 'Przekładniki prądowe',
+        parametry: 'wzorcowane do układu pomiarowego',
+        ilosc: '1 kpl.',
+      },
+      {
+        id: 'nn-pole-5',
+        nazwa: 'Zasilanie potrzeb własnych stacji',
+        parametry: 'standardowe (zabezpieczenie nadprądowe)',
+        ilosc: '1',
+      },
+    ];
+  } else {
+    rawPoles = DEFAULT_LV_POLES.map((p) => ({ ...p }));
+  }
 
   const baseSpec: StationItem['rozdzielnica_nn'] = {
     id: nn.id || `lv-${index + 1}`,
@@ -177,7 +241,7 @@ function normalizeLvSwitchgear(raw: any, index = 0): StationItem['rozdzielnica_n
     })),
   };
 
-  if (!hasExplicitPoles && nn.ilosc_pol) {
+  if (!hasExplicitPoles && !legacy630 && !legacy400 && nn.ilosc_pol) {
     return syncLvOutgoingWithCount(baseSpec, String(nn.ilosc_pol));
   }
   return baseSpec;
@@ -237,27 +301,32 @@ export function normalizeStationItem(raw: any, fallbackOffer: any, index = 0): S
         sensory: String(rawTele?.sensory ?? ''),
       };
     })(),
+    potrzeby_wlasne: ((): AuxiliaryPowerSpec => {
+      const rawAux = raw?.potrzeby_wlasne ?? fallbackOffer?.potrzeby_wlasne;
+      const hasAuxField = rawAux !== undefined && rawAux !== null && typeof rawAux === 'object';
+      return {
+        wlaczone: hasAuxField ? Boolean(rawAux.wlaczone ?? false) : false,
+        opis:
+          hasAuxField && rawAux.opis !== undefined && rawAux.opis !== null
+            ? String(rawAux.opis)
+            : DEFAULT_AUXILIARY_POWER_DESCRIPTION,
+      };
+    })(),
     polaczenia_kablowe: {
       most_sn: String(raw?.polaczenia_kablowe?.most_sn ?? fallbackOffer?.polaczenia_kablowe?.most_sn ?? ''),
       most_nn: String(raw?.polaczenia_kablowe?.most_nn ?? fallbackOffer?.polaczenia_kablowe?.most_nn ?? ''),
       inne: String(raw?.polaczenia_kablowe?.inne ?? fallbackOffer?.polaczenia_kablowe?.inne ?? ''),
     },
-    dodatkowe_elementy: {
-      selected: Array.isArray(raw?.dodatkowe_elementy?.selected)
-        ? [...raw.dodatkowe_elementy.selected]
-        : Array.isArray(fallbackOffer?.dodatkowe_elementy?.selected)
-        ? [...fallbackOffer.dodatkowe_elementy.selected]
-        : [],
-      custom: String(raw?.dodatkowe_elementy?.custom ?? fallbackOffer?.dodatkowe_elementy?.custom ?? ''),
-    },
-    dostawa_nie_obejmuje: {
-      selected: Array.isArray(raw?.dostawa_nie_obejmuje?.selected)
-        ? [...raw.dostawa_nie_obejmuje.selected]
-        : Array.isArray(fallbackOffer?.dostawa_nie_obejmuje?.selected)
-        ? [...fallbackOffer.dostawa_nie_obejmuje.selected]
-        : [],
-      custom: String(raw?.dostawa_nie_obejmuje?.custom ?? fallbackOffer?.dostawa_nie_obejmuje?.custom ?? ''),
-    },
+    dodatkowe_elementy: normalizeScopeSection(
+      raw?.dodatkowe_elementy,
+      fallbackOffer?.dodatkowe_elementy,
+      'ext'
+    ),
+    dostawa_nie_obejmuje: normalizeScopeSection(
+      raw?.dostawa_nie_obejmuje,
+      fallbackOffer?.dostawa_nie_obejmuje,
+      'exc'
+    ),
     cena: {
       cena_netto: String(raw?.cena?.cena_netto ?? fallbackOffer?.cena?.cena_netto ?? '0'),
       cena_brutto: String(raw?.cena?.cena_brutto ?? fallbackOffer?.cena?.cena_brutto ?? '0'),
@@ -391,6 +460,10 @@ export function createDefaultStation(
           sterownik: DEFAULT_TELEMECHANICS_VARIANT,
           sensory: '',
         },
+        potrzeby_wlasne: {
+          wlaczone: false,
+          opis: DEFAULT_AUXILIARY_POWER_DESCRIPTION,
+        },
         polaczenia_kablowe: {
           most_sn: 'Zestaw mostu kablowego SN kabel 3 x YHAKXS 1x120mm²',
           most_nn: 'Podwójny most kablowy nN kabel 8 x 2 x YKXS 1x240mm²',
@@ -465,6 +538,10 @@ export function createDefaultStation(
           pola: createDefaultNewLvPoles(8, DEFAULT_LV_OUTGOING_VARIANT, 'Rozłącznik: SIRCO 1250A'),
         },
         telemechanika: { wlaczone: false, sterownik: '', sensory: '' },
+        potrzeby_wlasne: {
+          wlaczone: false,
+          opis: DEFAULT_AUXILIARY_POWER_DESCRIPTION,
+        },
         polaczenia_kablowe: { most_sn: 'brak', most_nn: 'brak', inne: 'brak' },
         dodatkowe_elementy: {
           selected: [],
@@ -533,6 +610,10 @@ export function createDefaultStation(
         wariant: DEFAULT_TELEMECHANICS_VARIANT,
         sterownik: DEFAULT_TELEMECHANICS_VARIANT,
         sensory: '',
+      },
+      potrzeby_wlasne: {
+        wlaczone: false,
+        opis: DEFAULT_AUXILIARY_POWER_DESCRIPTION,
       },
       polaczenia_kablowe: {
         most_sn:

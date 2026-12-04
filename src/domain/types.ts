@@ -113,7 +113,13 @@ export interface CableConnectionsSpec {
   inne: string;
 }
 
+export interface ScopeListItem {
+  id: string;
+  tekst: string;
+}
+
 export interface ChecklistSection {
+  items?: ScopeListItem[];
   selected: string[];
   custom: string;
 }
@@ -126,6 +132,14 @@ export interface PricingSpec {
   opis_ceny?: string;
 }
 
+export interface AuxiliaryPowerSpec {
+  wlaczone: boolean;
+  opis: string;
+}
+
+export const DEFAULT_AUXILIARY_POWER_DESCRIPTION =
+  'Rozdzielnica potrzeb własnych wraz z transformatorem potrzeb własnych';
+
 export interface StationItem {
   id: string;
   post_temat: string;
@@ -137,6 +151,7 @@ export interface StationItem {
   rozdzielnica_nn: LvSwitchgearSpec;
   rozdzielnice_nn?: LvSwitchgearSpec[];
   telemechanika: TelemechanicsSpec;
+  potrzeby_wlasne?: AuxiliaryPowerSpec;
   polaczenia_kablowe: CableConnectionsSpec;
   dodatkowe_elementy: ChecklistSection;
   dostawa_nie_obejmuje: ChecklistSection;

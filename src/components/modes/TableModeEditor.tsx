@@ -22,6 +22,8 @@ import { makeId } from '../../domain/migration';
 import { buildDefaultOfferSubjectLine } from '../../domain/documentGenerator';
 import {
   applyLvOutgoingVariant,
+  countLvThreeSlotGeneratorPoles,
+  countLvThreeSlotGeneratorUnits,
   getLvOutgoingVariantDisplay,
   isCanonicalLvVariant,
   LV_OUTGOING_VARIANTS,
@@ -697,6 +699,12 @@ export default function TableModeEditor({
                       placeholder="np. 12"
                       className="w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 font-mono text-xs tabular-nums focus:border-[#004a99] focus:outline-none disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400"
                     />
+                    {nnActive && countLvThreeSlotGeneratorPoles(primaryLv.pola) > 0 && (
+                      <div className="mt-0.5 text-[10px] font-medium text-amber-700 leading-tight">
+                        w tym SL3-3-3: {countLvThreeSlotGeneratorUnits(primaryLv.pola)}× ={' '}
+                        {countLvThreeSlotGeneratorPoles(primaryLv.pola)}p
+                      </div>
+                    )}
                   </td>
 
                   {/* Typ pola odpływowego NN */}

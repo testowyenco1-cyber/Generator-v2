@@ -150,16 +150,63 @@ export function syncMvPolesWithTotalCount(
 
 // --- NN (LV) Switchgear Helpers ---
 
+/**
+ * Recognizes 3-slot generator-feed bays such as "SL3-3-3: 910A (zasilanie agregatu)".
+ * A single unit physically occupies 3 bays in the LV switchgear.
+ * Note: single-module "SL3 630A" is NOT matched and continues to occupy 1 bay.
+ */
+export function isLvThreeSlotGeneratorPole(pole: LvPole): boolean {
+  const combined = `${pole.nazwa || ''} ${pole.parametry || ''}`.toLowerCase();
+  if (/sl3[\s-]*3[\s-]*3/i.test(combined)) {
+    return true;
+  }
+  if (/910\s*a/i.test(combined) && /agregat/i.test(combined)) {
+    return true;
+  }
+  return false;
+}
+
+export function getLvPoleSlotMultiplier(pole: LvPole): number {
+  return isLvThreeSlotGeneratorPole(pole) ? 3 : 1;
+}
+
 export function isLvOutgoingPole(pole: LvPole): boolean {
   const name = (pole.nazwa || '').toLowerCase();
   return name.includes('odpływ') || name.includes('odplyw');
 }
 
-export function countLvOutgoingPoles(pola: LvPole[] | undefined | null): number {
+export function isLvRegularOutgoingPole(pole: LvPole): boolean {
+  return isLvOutgoingPole(pole) && !isLvThreeSlotGeneratorPole(pole);
+}
+
+export function countLvRegularOutgoingPoles(pola: LvPole[] | undefined | null): number {
   return (pola || []).reduce((sum, pole) => {
-    if (!isLvOutgoingPole(pole)) return sum;
+    if (!isLvRegularOutgoingPole(pole)) return sum;
     return sum + (parsePoleCount(pole.ilosc) ?? 0);
   }, 0);
+}
+
+export function countLvThreeSlotGeneratorUnits(pola: LvPole[] | undefined | null): number {
+  return (pola || []).reduce((sum, pole) => {
+    if (!isLvThreeSlotGeneratorPole(pole)) return sum;
+    return sum + (parsePoleCount(pole.ilosc) ?? 0);
+  }, 0);
+}
+
+export function countLvThreeSlotGeneratorPoles(pola: LvPole[] | undefined | null): number {
+  return countLvThreeSlotGeneratorUnits(pola) * 3;
+}
+
+export function hasLvThreeSlotGeneratorPole(pola: LvPole[] | undefined | null): boolean {
+  return (pola || []).some((pole) => isLvThreeSlotGeneratorPole(pole));
+}
+
+export function countLvTotalPoles(pola: LvPole[] | undefined | null): number {
+  return countLvRegularOutgoingPoles(pola) + countLvThreeSlotGeneratorPoles(pola);
+}
+
+export function countLvOutgoingPoles(pola: LvPole[] | undefined | null): number {
+  return countLvTotalPoles(pola);
 }
 
 export function formatLvOutgoingPolesLabel(outgoingCount: number): string {
@@ -169,6 +216,10 @@ export function formatLvOutgoingPolesLabel(outgoingCount: number): string {
     'pola odpływowe',
     'pól odpływowych'
   );
+}
+
+export function formatLvTotalPolesLabel(totalCount: number): string {
+  return pluralizePolishPoles(totalCount, 'pole', 'pola', 'pól');
 }
 
 /**
@@ -183,7 +234,7 @@ export function getLvOutgoingVariantDisplay(nn: LvSwitchgearSpec): string {
   const outgoingParams = Array.from(
     new Set(
       (nn.pola || [])
-        .filter((p) => isLvOutgoingPole(p))
+        .filter((p) => isLvRegularOutgoingPole(p))
         .map((p) => (p.parametry || '').trim())
         .filter(Boolean)
     )
@@ -235,8 +286,8 @@ export function createDefaultNewLvPoles(
 }
 
 /**
- * Adjusts LV outgoing poles in configuration when the outgoing count changes,
- * preserving the existing apparatus type (legacy or newly selected variant).
+ * Adjusts LV outgoing poles in configuration when total NN bay count changes,
+ * accounting for 3-slot SL3-3-3 generator-feed bays and preserving their rows.
  */
 export function syncLvOutgoingWithCount(
   nn: LvSwitchgearSpec,
@@ -251,34 +302,37 @@ export function syncLvOutgoingWithCount(
     };
   }
 
-  const targetCount = Math.max(0, parsedCount);
-  const firstOutgoingIdx = currentPola.findIndex((p) => isLvOutgoingPole(p));
+  const threeSlotPoles = countLvThreeSlotGeneratorPoles(currentPola);
+  const targetRegularCount = Math.max(0, parsedCount - threeSlotPoles);
+  const firstOutgoingIdx = currentPola.findIndex((p) => isLvRegularOutgoingPole(p));
 
   let nextPola: LvPole[];
   if (firstOutgoingIdx >= 0) {
-    // Keep the first outgoing row with its preserved apparatus type and drop/zero extra split rows
-    // so total count matches targetCount deterministically.
+    // Keep the first regular outgoing row with its preserved apparatus type and drop/zero extra split rows
+    // while preserving 3-slot SL3-3-3 rows untouched.
     nextPola = currentPola
       .map((p, idx) => {
-        if (!isLvOutgoingPole(p)) return p;
+        if (!isLvRegularOutgoingPole(p)) return p;
         if (idx === firstOutgoingIdx) {
-          return { ...p, ilosc: String(targetCount) };
+          return { ...p, ilosc: String(targetRegularCount) };
         }
         return null;
       })
       .filter((p): p is LvPole => p !== null);
-  } else {
+  } else if (targetRegularCount > 0 || threeSlotPoles === 0) {
     const newOutgoing: LvPole = {
       id: generateLocalId('nn-pole'),
       nazwa: 'Pola odpływowe (bez wkładek bezpiecznikowych)',
       parametry: nn.typ_pola_odplywowego || DEFAULT_LV_OUTGOING_VARIANT,
-      ilosc: String(targetCount),
+      ilosc: String(targetRegularCount),
     };
     const feedingIdx = currentPola.findIndex((p) =>
       (p.nazwa || '').toLowerCase().includes('zasilaj')
     );
     nextPola = [...currentPola];
     nextPola.splice(feedingIdx >= 0 ? feedingIdx + 1 : 0, 0, newOutgoing);
+  } else {
+    nextPola = [...currentPola];
   }
 
   return {
@@ -290,30 +344,31 @@ export function syncLvOutgoingWithCount(
 
 /**
  * Applies the selected outgoing apparatus variant to LV configuration without
- * losing outgoing bay quantity.
+ * losing regular outgoing bay quantity or overwriting 3-slot SL3-3-3 rows.
  */
 export function applyLvOutgoingVariant(
   nn: LvSwitchgearSpec,
   variant: string
 ): LvSwitchgearSpec {
   const currentPola = Array.isArray(nn.pola) ? nn.pola : [];
-  const totalOutgoing =
-    currentPola.some((p) => isLvOutgoingPole(p))
-      ? countLvOutgoingPoles(currentPola)
-      : parsePoleCount(nn.ilosc_pol) ?? 12;
+  const threeSlotPoles = countLvThreeSlotGeneratorPoles(currentPola);
+  const totalRegularOutgoing =
+    currentPola.some((p) => isLvRegularOutgoingPole(p))
+      ? countLvRegularOutgoingPoles(currentPola)
+      : Math.max(0, (parsePoleCount(nn.ilosc_pol) ?? 12) - threeSlotPoles);
 
-  const firstOutgoingIdx = currentPola.findIndex((p) => isLvOutgoingPole(p));
+  const firstOutgoingIdx = currentPola.findIndex((p) => isLvRegularOutgoingPole(p));
   let nextPola: LvPole[];
 
   if (firstOutgoingIdx >= 0) {
     nextPola = currentPola
       .map((p, idx) => {
-        if (!isLvOutgoingPole(p)) return p;
+        if (!isLvRegularOutgoingPole(p)) return p;
         if (idx === firstOutgoingIdx) {
           return {
             ...p,
             parametry: variant,
-            ilosc: String(totalOutgoing),
+            ilosc: String(totalRegularOutgoing),
           };
         }
         return null;
@@ -328,7 +383,7 @@ export function applyLvOutgoingVariant(
       id: generateLocalId('nn-pole'),
       nazwa: 'Pola odpływowe (bez wkładek bezpiecznikowych)',
       parametry: variant,
-      ilosc: String(totalOutgoing),
+      ilosc: String(totalRegularOutgoing),
     });
   }
 

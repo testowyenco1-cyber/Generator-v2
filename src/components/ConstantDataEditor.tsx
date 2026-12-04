@@ -50,8 +50,8 @@ const SIDEBAR_SECTIONS: Array<{ id: SidebarSectionId; label: string }> = [
   { id: 'typy_przepustow', label: 'Typy przepustów kablowych' },
   { id: 'typy_telemechaniki', label: 'Sterowniki telemechaniki RTU' },
   { id: 'typy_polaczen_kablowych', label: 'Mosty i połączenia kablowe' },
-  { id: 'dodatkowe_elementy', label: 'Elementy dodatkowe (zakres dostawy)' },
-  { id: 'dostawa_nie_obejmuje', label: 'Wyłączenia z dostawy' },
+  { id: 'dodatkowe_elementy', label: 'Dostawa obejmuje' },
+  { id: 'dostawa_nie_obejmuje', label: 'Dostawa nie obejmuje' },
   { id: 'etykiety_ceny_pozycji', label: 'Etykiety ceny pozycji' },
   { id: 'opisy_ceny_pozycji', label: 'Dopiski do ceny pozycji' },
 ];

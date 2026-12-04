@@ -18,6 +18,8 @@ import {
   StationItem,
   StationTemplateType,
 } from './types';
+import { countLvTotalPoles } from './switchgear';
+import { getScopeSectionItems, withScopeItems } from './scopeLists';
 
 export function resolveStationFavoriteGroup(
   stationOrType: StationItem | StationTemplateType | string | undefined | null
@@ -151,6 +153,19 @@ export function deepCloneStationWithFreshIds(
       ? overrides.postTemat
       : normalized.post_temat;
 
+  const freshExtras = withScopeItems(
+    getScopeSectionItems(normalized.dodatkowe_elementy, 'ext').map((it, itIdx) => ({
+      id: makeId(`ext-${itIdx + 1}`),
+      tekst: it.tekst,
+    }))
+  );
+  const freshExclusions = withScopeItems(
+    getScopeSectionItems(normalized.dostawa_nie_obejmuje, 'exc').map((it, itIdx) => ({
+      id: makeId(`exc-${itIdx + 1}`),
+      tekst: it.tekst,
+    }))
+  );
+
   return {
     ...normalized,
     id: overrides?.preserveId || makeId('stacja'),
@@ -162,6 +177,8 @@ export function deepCloneStationWithFreshIds(
     rozdzielnice_sn: freshMv,
     rozdzielnica_nn: freshLv[0],
     rozdzielnice_nn: freshLv,
+    dodatkowe_elementy: freshExtras,
+    dostawa_nie_obejmuje: freshExclusions,
   };
 }
 
@@ -297,11 +314,16 @@ export function summarizeFavoriteStation(station: StationItem): string {
     parts.push(`SN: ${sn.typ || 'AirSet'} (${sn.ilosc_pol || '4-polowa'})`);
   }
   if (!station.pomin_rozdzielnice_NN && nn) {
+    const nnCount =
+      nn.pola && nn.pola.length > 0 ? countLvTotalPoles(nn.pola) : nn.ilosc_pol || '12';
     const nnVar = nn.typ_pola_odplywowego ? ` · ${nn.typ_pola_odplywowego}` : '';
-    parts.push(`nN: ${nn.ilosc_pol || '12'} pól${nnVar}`);
+    parts.push(`nN: ${nnCount} pól${nnVar}`);
   }
   if (!station.pomin_telemechanike && station.telemechanika?.wlaczone) {
     parts.push(station.telemechanika.wariant || 'Telemechanika');
+  }
+  if (station.potrzeby_wlasne?.wlaczone) {
+    parts.push('Potrzeby własne');
   }
   return parts.join(' · ') || 'Konfiguracja stacji';
 }

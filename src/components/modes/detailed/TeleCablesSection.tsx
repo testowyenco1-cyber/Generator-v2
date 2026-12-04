@@ -3,10 +3,20 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
-import { Sparkles } from 'lucide-react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, GripVertical, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { ConstantLists } from '../../../domain/constants';
 import { StationItem } from '../../../domain/types';
+import { makeId } from '../../../domain/migration';
+import {
+  addScopeItem,
+  getScopeSectionItems,
+  moveScopeItemDown,
+  moveScopeItemUp,
+  removeScopeItem,
+  reorderScopeItems,
+  updateScopeItemText,
+} from '../../../domain/scopeLists';
 import {
   applyTelemechanicsVariant,
   formatTelemechanicsDocumentText,
@@ -14,6 +24,64 @@ import {
   TELEMECHANICS_VARIANTS,
 } from '../../../domain/telemechanics';
 import EditableSelect from '../../common/EditableSelect';
+
+interface ScopeAutoTextareaProps {
+  value: string;
+  placeholder: string;
+  ariaLabel: string;
+  testId: string;
+  onChange: (value: string) => void;
+  setRef: (el: HTMLTextAreaElement | null) => void;
+}
+
+function ScopeAutoTextarea({
+  value,
+  placeholder,
+  ariaLabel,
+  testId,
+  onChange,
+  setRef,
+}: ScopeAutoTextareaProps) {
+  const localRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const syncHeight = () => {
+    const el = localRef.current;
+    if (!el) return;
+    el.style.height = '0px';
+    const borderOffset = el.offsetHeight - el.clientHeight;
+    el.style.height = `${Math.max(el.scrollHeight + borderOffset, 30)}px`;
+  };
+
+  useLayoutEffect(() => {
+    syncHeight();
+  }, [value]);
+
+  useEffect(() => {
+    const el = localRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      syncHeight();
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <textarea
+      ref={(el) => {
+        localRef.current = el;
+        setRef(el);
+      }}
+      rows={1}
+      aria-label={ariaLabel}
+      data-testid={testId}
+      value={value}
+      placeholder={placeholder}
+      onChange={(e) => onChange(e.target.value)}
+      className="min-h-[30px] w-full resize-none overflow-hidden rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs leading-relaxed text-slate-700 placeholder:text-slate-400 focus:border-[#004a99] focus:outline-none"
+    />
+  );
+}
 
 interface TeleCablesSectionProps {
   station: StationItem;
@@ -34,21 +102,224 @@ export default function TeleCablesSection({
   const kable = station.polaczenia_kablowe;
   const currentVariant = resolveTelemechanicsVariant(tele);
 
-  const toggleChecklist = (
-    field: 'dodatkowe_elementy' | 'dostawa_nie_obejmuje',
-    item: string
-  ) => {
-    const current = station[field];
-    const exists = current.selected.includes(item);
+  type ScopeFieldKey = 'dodatkowe_elementy' | 'dostawa_nie_obejmuje';
+  const [dragState, setDragState] = useState<{
+    field: ScopeFieldKey;
+    fromIndex: number;
+    overIndex: number;
+  } | null>(null);
+  const [pendingFocusId, setPendingFocusId] = useState<string | null>(null);
+  const itemRowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const textareaRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
+
+  useEffect(() => {
+    if (!pendingFocusId) return;
+    const el = textareaRefs.current[pendingFocusId];
+    if (el) {
+      el.focus();
+      setPendingFocusId(null);
+    }
+  }, [pendingFocusId, station.dodatkowe_elementy, station.dostawa_nie_obejmuje]);
+
+  const handleAddScopeItem = (field: ScopeFieldKey) => {
+    const prefix = field === 'dodatkowe_elementy' ? 'ext' : 'exc';
+    const newId = makeId(prefix);
     onChangeStation({
       ...station,
-      [field]: {
-        ...current,
-        selected: exists
-          ? current.selected.filter((x) => x !== item)
-          : [...current.selected, item],
-      },
+      [field]: addScopeItem(station[field], newId, '', prefix),
     });
+    setPendingFocusId(newId);
+  };
+
+  const handleUpdateScopeItem = (field: ScopeFieldKey, itemId: string, tekst: string) => {
+    const prefix = field === 'dodatkowe_elementy' ? 'ext' : 'exc';
+    onChangeStation({
+      ...station,
+      [field]: updateScopeItemText(station[field], itemId, tekst, prefix),
+    });
+  };
+
+  const handleRemoveScopeItem = (field: ScopeFieldKey, itemId: string) => {
+    const prefix = field === 'dodatkowe_elementy' ? 'ext' : 'exc';
+    onChangeStation({
+      ...station,
+      [field]: removeScopeItem(station[field], itemId, prefix),
+    });
+  };
+
+  const handleMoveScopeItemUp = (field: ScopeFieldKey, index: number) => {
+    const prefix = field === 'dodatkowe_elementy' ? 'ext' : 'exc';
+    onChangeStation({
+      ...station,
+      [field]: moveScopeItemUp(station[field], index, prefix),
+    });
+  };
+
+  const handleMoveScopeItemDown = (field: ScopeFieldKey, index: number) => {
+    const prefix = field === 'dodatkowe_elementy' ? 'ext' : 'exc';
+    onChangeStation({
+      ...station,
+      [field]: moveScopeItemDown(station[field], index, prefix),
+    });
+  };
+
+  const handleReorderScopeItem = (field: ScopeFieldKey, fromIndex: number, toIndex: number) => {
+    const prefix = field === 'dodatkowe_elementy' ? 'ext' : 'exc';
+    onChangeStation({
+      ...station,
+      [field]: reorderScopeItems(station[field], fromIndex, toIndex, prefix),
+    });
+  };
+
+  const renderDynamicScopeSection = (
+    field: ScopeFieldKey,
+    title: string,
+    placeholder: string,
+    testIdPrefix: string
+  ) => {
+    const prefix = field === 'dodatkowe_elementy' ? 'ext' : 'exc';
+    const items = getScopeSectionItems(station[field], prefix);
+
+    return (
+      <section
+        className="rounded-xl border border-slate-200 bg-white p-5 space-y-3"
+        data-testid={`${testIdPrefix}-section`}
+      >
+        <h3 className="border-b border-slate-100 pb-2 text-sm font-bold text-slate-900">
+          {title}
+        </h3>
+
+        <div className="space-y-2" data-testid={`${testIdPrefix}-list`}>
+          {items.length === 0 ? (
+            <p className="py-1 text-xs italic text-slate-400">
+              Brak pozycji — sekcja nie pojawi się w dokumencie oferty.
+            </p>
+          ) : (
+            items.map((item, idx) => {
+              const isDragging =
+                dragState?.field === field && dragState.fromIndex === idx;
+              const isDropTarget =
+                dragState?.field === field &&
+                dragState.overIndex === idx &&
+                dragState.fromIndex !== idx;
+
+              return (
+                <div
+                  key={item.id}
+                  ref={(el) => {
+                    itemRowRefs.current[item.id] = el;
+                  }}
+                  data-testid={`${testIdPrefix}-row-${idx}`}
+                  onDragOver={(e) => {
+                    if (dragState?.field !== field) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    if (dragState.overIndex !== idx) {
+                      setDragState({ ...dragState, overIndex: idx });
+                    }
+                  }}
+                  onDrop={(e) => {
+                    if (dragState?.field !== field) return;
+                    e.preventDefault();
+                    const fromIdx = dragState.fromIndex;
+                    setDragState(null);
+                    if (fromIdx !== idx) {
+                      handleReorderScopeItem(field, fromIdx, idx);
+                    }
+                  }}
+                  className={`flex items-start gap-1 rounded-lg transition-colors ${
+                    isDragging
+                      ? 'opacity-50'
+                      : isDropTarget
+                      ? 'bg-blue-50/50 ring-1 ring-[#004a99]/40'
+                      : ''
+                  }`}
+                >
+                  <div
+                    draggable={items.length > 1}
+                    aria-label={`Przeciągnij pozycję ${idx + 1} w sekcji ${title}`}
+                    title="Przeciągnij, aby zmienić kolejność"
+                    onDragStart={(e) => {
+                      setDragState({ field, fromIndex: idx, overIndex: idx });
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', `${field}:${idx}`);
+                      const rowEl = itemRowRefs.current[item.id];
+                      if (rowEl && e.dataTransfer.setDragImage) {
+                        e.dataTransfer.setDragImage(rowEl, 16, 16);
+                      }
+                    }}
+                    onDragEnd={() => setDragState(null)}
+                    className={`mt-2 shrink-0 select-none text-slate-300 transition-colors ${
+                      items.length > 1
+                        ? 'cursor-grab hover:text-slate-500 active:cursor-grabbing'
+                        : 'cursor-default opacity-40'
+                    }`}
+                  >
+                    <GripVertical className="h-3.5 w-3.5" />
+                  </div>
+
+                  <ScopeAutoTextarea
+                    value={item.tekst}
+                    placeholder={placeholder}
+                    ariaLabel={`${title} — pozycja ${idx + 1}`}
+                    testId={`${testIdPrefix}-input-${idx}`}
+                    onChange={(nextVal) => handleUpdateScopeItem(field, item.id, nextVal)}
+                    setRef={(el) => {
+                      textareaRefs.current[item.id] = el;
+                    }}
+                  />
+
+                  <div className="flex shrink-0 items-center pt-1">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      aria-label={`Przesuń w górę pozycję ${idx + 1} (${title})`}
+                      title="Przesuń w górę"
+                      onClick={() => handleMoveScopeItemUp(field, idx)}
+                      className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-25"
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === items.length - 1}
+                      aria-label={`Przesuń w dół pozycję ${idx + 1} (${title})`}
+                      title="Przesuń w dół"
+                      onClick={() => handleMoveScopeItemDown(field, idx)}
+                      className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-25"
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Usuń pozycję ${idx + 1} (${title})`}
+                      data-testid={`${testIdPrefix}-remove-${idx}`}
+                      title="Usuń pozycję"
+                      onClick={() => handleRemoveScopeItem(field, item.id)}
+                      className="rounded p-0.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="pt-1">
+          <button
+            type="button"
+            data-testid={`${testIdPrefix}-add`}
+            onClick={() => handleAddScopeItem(field)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-[#004a99]/40 hover:bg-slate-50 hover:text-[#004a99]"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Dodaj pozycję</span>
+          </button>
+        </div>
+      </section>
+    );
   };
 
   return (
@@ -260,79 +531,21 @@ export default function TeleCablesSection({
         )}
       </section>
 
-      {/* Scope: Included Extras & Exclusions */}
+      {/* Scope: Dostawa obejmuje & Dostawa nie obejmuje */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-          <h3 className="border-b border-slate-100 pb-2 text-sm font-bold text-slate-900">
-            07 — Elementy dodatkowe (w zakresie)
-          </h3>
-          <div className="space-y-2">
-            {constants.dodatkowe_elementy.map((item) => (
-              <label key={item} className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={station.dodatkowe_elementy.selected.includes(item)}
-                  onChange={() => toggleChecklist('dodatkowe_elementy', item)}
-                  className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-[#004a99]"
-                />
-                <span>{item}</span>
-              </label>
-            ))}
-          </div>
-          <div>
-            <label htmlFor="ext-custom" className="mb-1 block text-xs font-semibold text-slate-700">
-              Dodatkowy opis własny
-            </label>
-            <textarea
-              id="ext-custom"
-              rows={2}
-              value={station.dodatkowe_elementy.custom}
-              onChange={(e) =>
-                onChangeStation({
-                  ...station,
-                  dodatkowe_elementy: { ...station.dodatkowe_elementy, custom: e.target.value },
-                })
-              }
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
-          </div>
-        </section>
+        {renderDynamicScopeSection(
+          'dodatkowe_elementy',
+          '07 — Dostawa obejmuje',
+          'Wpisz pozycję objętą dostawą...',
+          'extras-scope'
+        )}
 
-        <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-          <h3 className="border-b border-slate-100 pb-2 text-sm font-bold text-slate-900">
-            Zakres wyłączony z dostawy
-          </h3>
-          <div className="space-y-2">
-            {constants.dostawa_nie_obejmuje.map((item) => (
-              <label key={item} className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={station.dostawa_nie_obejmuje.selected.includes(item)}
-                  onChange={() => toggleChecklist('dostawa_nie_obejmuje', item)}
-                  className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-[#004a99]"
-                />
-                <span>{item}</span>
-              </label>
-            ))}
-          </div>
-          <div>
-            <label htmlFor="exc-custom" className="mb-1 block text-xs font-semibold text-slate-700">
-              Własne wyłączenie z dostawy
-            </label>
-            <textarea
-              id="exc-custom"
-              rows={2}
-              value={station.dostawa_nie_obejmuje.custom}
-              onChange={(e) =>
-                onChangeStation({
-                  ...station,
-                  dostawa_nie_obejmuje: { ...station.dostawa_nie_obejmuje, custom: e.target.value },
-                })
-              }
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
-            />
-          </div>
-        </section>
+        {renderDynamicScopeSection(
+          'dostawa_nie_obejmuje',
+          'Dostawa nie obejmuje',
+          'Wpisz pozycję wyłączoną z dostawy...',
+          'exclusions-scope'
+        )}
       </div>
     </div>
   );
