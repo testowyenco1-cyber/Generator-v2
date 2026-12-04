@@ -400,18 +400,21 @@ export function StaticBlockView({
       const ct = block.commercialTerms;
       if (!ct) return null;
       return (
-        <div className="space-y-2 pt-1">
-          <h3 className="font-heading text-[10.5pt] font-bold text-[#004a99]">
+        <div data-testid="commercial-terms-block" className="space-y-1 pt-0.5">
+          <h3 className="font-heading text-[8.5pt] font-bold text-[#004a99]">
             {ct.heading}
           </h3>
-          <table className="w-full border-collapse border border-slate-300 text-[9pt]">
+          <table
+            data-testid="commercial-terms-table"
+            className="w-full border-collapse border border-slate-300 text-[7.5pt] leading-[1.2]"
+          >
             <tbody>
               {ct.items.map((it, idx) => (
                 <tr key={idx} className={idx % 2 === 1 ? 'bg-slate-50' : 'bg-white'}>
-                  <td className="border border-slate-200 px-3 py-1.5 font-semibold text-slate-700 w-[32%]">
+                  <td className="border border-slate-200 px-2 py-[2px] font-semibold text-slate-700 w-[30%]">
                     {it.label}
                   </td>
-                  <td className="border border-slate-200 px-3 py-1.5 text-slate-900">
+                  <td className="border border-slate-200 px-2 py-[2px] text-slate-900">
                     {it.value}
                   </td>
                 </tr>
@@ -419,7 +422,9 @@ export function StaticBlockView({
             </tbody>
           </table>
           {ct.closingNote && (
-            <p className="text-[9pt] italic text-slate-600 pt-1">{ct.closingNote}</p>
+            <p className="text-[7.5pt] italic leading-snug text-slate-600 pt-0.5">
+              {ct.closingNote}
+            </p>
           )}
         </div>
       );
@@ -428,17 +433,33 @@ export function StaticBlockView({
     case 'authorization': {
       const auth = block.authorization;
       if (!auth) return null;
+      const sigLabel = auth.signatureLabel ?? 'Podpis i pieczątka';
       return (
-        <div className="mt-2 flex items-end justify-between border-t border-slate-200 pt-3 text-[9pt]">
-          <div className="text-[8pt] text-slate-500">{auth.stampLabel}</div>
-          <div className="text-right">
-            <div className="text-[8pt] uppercase tracking-wider text-slate-500">
-              {auth.heading}
+        <div
+          data-testid="offer-authorization-block"
+          className="mt-2 flex items-stretch justify-between gap-6 border-t border-slate-200 pt-3.5 text-[9pt]"
+        >
+          <div className="flex flex-1 flex-col justify-between text-left">
+            <div>
+              <div className="text-[8pt] uppercase tracking-wider text-slate-500">
+                {auth.heading}
+              </div>
+              <div className="mt-0.5 text-[10.5pt] font-bold text-slate-900">{auth.person}</div>
+              {auth.role && <div className="text-[8.5pt] text-slate-600">{auth.role}</div>}
+              <div className="font-mono text-[8.5pt] text-slate-600 tabular-nums">
+                {[auth.phone, auth.email].filter(Boolean).join(' · ')}
+              </div>
             </div>
-            <div className="mt-0.5 text-[10.5pt] font-bold text-slate-900">{auth.person}</div>
-            {auth.role && <div className="text-[8.5pt] text-slate-600">{auth.role}</div>}
-            <div className="font-mono text-[8.5pt] text-slate-600 tabular-nums">
-              {[auth.phone, auth.email].filter(Boolean).join(' · ')}
+            {auth.stampLabel && (
+              <div className="pt-2 text-[7.5pt] text-slate-400">{auth.stampLabel}</div>
+            )}
+          </div>
+          <div
+            data-testid="offer-signature-stamp-box"
+            className="flex h-[25mm] w-[72mm] shrink-0 flex-col justify-end rounded-md border border-dashed border-slate-300 bg-slate-50/40 px-4 pb-2 pt-3"
+          >
+            <div className="w-full border-t border-dotted border-slate-400 pt-1 text-center text-[7.5pt] tracking-wide text-slate-500">
+              {sigLabel}
             </div>
           </div>
         </div>

@@ -4,6 +4,7 @@
  */
 
 import { ConstantLists } from '../domain/constants';
+import { normalizeAndMigrateConstants } from '../domain/mvDictionaries';
 import {
   AuthorizerRecord,
   ClientRecord,
@@ -59,7 +60,8 @@ export async function deleteOffer(id: string): Promise<void> {
 
 export async function fetchConstants(): Promise<ConstantLists> {
   const res = await fetch('/api/constants');
-  return parseJsonResponse<ConstantLists>(res);
+  const raw = await parseJsonResponse<unknown>(res);
+  return normalizeAndMigrateConstants(raw);
 }
 
 export async function saveConstants(lists: ConstantLists): Promise<ConstantLists> {
@@ -68,7 +70,8 @@ export async function saveConstants(lists: ConstantLists): Promise<ConstantLists
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(lists),
   });
-  return parseJsonResponse<ConstantLists>(res);
+  const raw = await parseJsonResponse<unknown>(res);
+  return normalizeAndMigrateConstants(raw);
 }
 
 export async function fetchTemplates(): Promise<Record<string, UnifiedOffer>> {

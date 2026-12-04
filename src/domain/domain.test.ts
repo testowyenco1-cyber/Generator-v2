@@ -66,6 +66,14 @@ import {
   resolveStationFavoriteGroup,
   sanitizeStationForFavorite,
 } from './favorites';
+import { DEFAULT_CONSTANT_LISTS } from './constants';
+import {
+  classifyLegacyMvDescription,
+  classifyMvPoleKind,
+  getMvPoleDictionaryKey,
+  needsLegacyMvDictionaryMigration,
+  normalizeAndMigrateConstants,
+} from './mvDictionaries';
 import { StationFavorite } from './types';
 
 test('pricing parses Polish and international formats accurately', () => {
@@ -854,3 +862,126 @@ test('NN pole reordering moves whole objects cleanly and preserves order across 
   );
   assert.notEqual(fromFav.rozdzielnica_nn.pola[0].id, fav.station.rozdzielnica_nn.pola[0].id);
 });
+
+test('MV pole classification maps pole names deterministically to independent dictionaries', () => {
+  assert.equal(classifyMvPoleKind('Pole transformatorowe'), 'transformatorowe');
+  assert.equal(classifyMvPoleKind('Pole transformatorowo-wyłącznikowe'), 'transformatorowe');
+  assert.equal(getMvPoleDictionaryKey('Pole transformatorowe'), 'wyposazenie_pol_sn_transformatorowe');
+
+  assert.equal(classifyMvPoleKind('Pole liniowe'), 'liniowe');
+  assert.equal(classifyMvPoleKind('Pole liniowo-wyłącznikowe'), 'liniowe');
+  assert.equal(classifyMvPoleKind('Pole odpływowe'), 'liniowe');
+  assert.equal(getMvPoleDictionaryKey('Pole liniowe'), 'wyposazenie_pol_sn_liniowe');
+
+  assert.equal(classifyMvPoleKind('Pole pomiarowe'), 'pomiarowe');
+  assert.equal(classifyMvPoleKind('Pole pomiarowo-rozliczeniowe'), 'pomiarowe');
+  assert.equal(getMvPoleDictionaryKey('Pole pomiarowe'), 'wyposazenie_pol_sn_pomiarowe');
+
+  assert.equal(classifyMvPoleKind('Pole sprzęgłowe'), 'inne');
+  assert.equal(classifyMvPoleKind('Pole agregatowe'), 'inne');
+  assert.equal(getMvPoleDictionaryKey('Pole sprzęgłowe'), 'wyposazenie_pol_sn');
+
+  // Built-in defaults keep the 3 dictionaries non-empty and isolated
+  assert.ok(DEFAULT_CONSTANT_LISTS.wyposazenie_pol_sn_transformatorowe.length >= 2);
+  assert.ok(DEFAULT_CONSTANT_LISTS.wyposazenie_pol_sn_liniowe.length >= 2);
+  assert.ok(DEFAULT_CONSTANT_LISTS.wyposazenie_pol_sn_pomiarowe.length >= 2);
+});
+
+test('legacy MV dictionary migration preserves all entries without guessing ambiguous ones', () => {
+  const legacyPayload = {
+    wyposazenie_pol_sn: [
+      'rozłącznik z uziemnikiem, napęd silnikowy 24 V DC, wskaźnik obecności napięcia, styki pomocnicze, przełączniki sterowania, wskaźniki przepływu prądu zwarciowego CPZ-4s',
+      'rozłącznik z uziemnikiem i bezpiecznikami, napęd ręczny, wskaźnik obecności napięcia, styki pomocnicze',
+      'odłącznik z uziemnikiem, przekładniki napięciowe, bezpieczniki, wskaźnik obecności napięcia, styki pomocnicze',
+      'rozłącznik z uziemnikiem, napęd ręczny, wskaźnik obecności napięcia, styki pomocnicze',
+      'Własny opis klienta bez jednoznacznej kategorii',
+    ],
+  };
+
+  assert.equal(needsLegacyMvDictionaryMigration(legacyPayload), true);
+  assert.equal(classifyLegacyMvDescription(legacyPayload.wyposazenie_pol_sn[0]), 'liniowe');
+  assert.equal(classifyLegacyMvDescription(legacyPayload.wyposazenie_pol_sn[1]), 'transformatorowe');
+  assert.equal(classifyLegacyMvDescription(legacyPayload.wyposazenie_pol_sn[2]), 'pomiarowe');
+  assert.equal(classifyLegacyMvDescription(legacyPayload.wyposazenie_pol_sn[3]), 'unassigned');
+  assert.equal(classifyLegacyMvDescription(legacyPayload.wyposazenie_pol_sn[4]), 'unassigned');
+
+  const migrated = normalizeAndMigrateConstants(legacyPayload);
+  assert.deepEqual(migrated.wyposazenie_pol_sn_liniowe, [legacyPayload.wyposazenie_pol_sn[0]]);
+  assert.deepEqual(migrated.wyposazenie_pol_sn_transformatorowe, [
+    legacyPayload.wyposazenie_pol_sn[1],
+  ]);
+  assert.deepEqual(migrated.wyposazenie_pol_sn_pomiarowe, [legacyPayload.wyposazenie_pol_sn[2]]);
+  assert.deepEqual(migrated.wyposazenie_pol_sn, [
+    legacyPayload.wyposazenie_pol_sn[3],
+    legacyPayload.wyposazenie_pol_sn[4],
+  ]);
+
+  // Already-migrated payloads are not re-migrated even if one category is cleared
+  const alreadyMigrated = {
+    wyposazenie_pol_sn: ['Pozostały własny opis'],
+    wyposazenie_pol_sn_transformatorowe: ['Tylko trafo'],
+    wyposazenie_pol_sn_liniowe: [],
+    wyposazenie_pol_sn_pomiarowe: ['Tylko pomiar'],
+  };
+  assert.equal(needsLegacyMvDictionaryMigration(alreadyMigrated), false);
+  const reNormalized = normalizeAndMigrateConstants(alreadyMigrated);
+  assert.deepEqual(reNormalized.wyposazenie_pol_sn_liniowe, []);
+  assert.deepEqual(reNormalized.wyposazenie_pol_sn_transformatorowe, ['Tylko trafo']);
+  assert.deepEqual(reNormalized.wyposazenie_pol_sn, ['Pozostały własny opis']);
+});
+
+test('existing offers retain original SN pole descriptions untouched', () => {
+  const legacyOffer = migrateLegacyOffer({
+    id: 'legacy-mv-desc-1',
+    offer_type: 'stacja_nz',
+    numer_oferty: 'L. Dz. 910/12/26',
+    klient_nazwa: 'INWESTOR TEST',
+    rozdzielnica_sn: {
+      typ: 'AirSet',
+      ilosc_pol: '3',
+      pola: [
+        {
+          id: 'p1',
+          nazwa: 'Pole liniowe',
+          ilosc: '2',
+          wyposazenie: 'Historyczny opis pola liniowego klienta',
+        },
+        {
+          id: 'p2',
+          nazwa: 'Pole transformatorowe',
+          ilosc: '1',
+          wyposazenie: 'Historyczny opis pola trafo z 2024 roku',
+        },
+      ],
+    },
+  });
+
+  assert.equal(
+    legacyOffer.stations[0].rozdzielnica_sn.pola[0].wyposazenie,
+    'Historyczny opis pola liniowego klienta'
+  );
+  assert.equal(
+    legacyOffer.stations[0].rozdzielnica_sn.pola[1].wyposazenie,
+    'Historyczny opis pola trafo z 2024 roku'
+  );
+  const blocks = generateDocumentBlocksFromOffer(legacyOffer);
+  const snTable = blocks.find((b) => b.sourceKey?.endsWith(':sn:table'));
+  assert.equal(snTable?.table?.rows[0]?.[2], 'Historyczny opis pola liniowego klienta');
+  assert.equal(snTable?.table?.rows[1]?.[2], 'Historyczny opis pola trafo z 2024 roku');
+});
+
+test('authorization block includes physical signature and stamp box caption alongside authorizer details', () => {
+  const offer = createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 920/12/26');
+  offer.osoba_zatwierdzajaca = 'Jan Kowalski';
+  offer.osoba_zatwierdzajaca_stanowisko = 'Kierownik Działu Ofert';
+  offer.osoba_zatwierdzajaca_telefon = '600 100 200';
+  offer.osoba_zatwierdzajaca_email = 'jkowalski@grupaenco.pl';
+
+  const blocks = generateDocumentBlocksFromOffer(offer);
+  const authBlock = blocks.find((b) => b.kind === 'authorization');
+  assert.ok(authBlock?.authorization);
+  assert.equal(authBlock.authorization.person, 'Jan Kowalski');
+  assert.equal(authBlock.authorization.role, 'Kierownik Działu Ofert');
+  assert.equal(authBlock.authorization.signatureLabel, 'Podpis i pieczątka');
+});
+

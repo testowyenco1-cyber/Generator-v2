@@ -234,3 +234,46 @@ test('exportFullBackup and restoreFullBackup perform full and partial restores s
     fs.rmSync(dstRoot, { recursive: true, force: true });
   }
 });
+
+test('ensureStorageInitialized upgrades existing legacy slowniki.json once without guessing ambiguous SN descriptions', () => {
+  const tmp = makeTempDir('enco-dict-mig-');
+  try {
+    const paths = resolveStoragePaths({ cwd: tmp, env: {} });
+    fs.mkdirSync(paths.databasesDir, { recursive: true });
+    fs.writeFileSync(
+      paths.constantsFile,
+      JSON.stringify({
+        typy_stacji: ['NZ', 'BEK'],
+        wyposazenie_pol_sn: [
+          'rozłącznik z uziemnikiem i bezpiecznikami, napęd ręczny',
+          'rozłącznik z uziemnikiem, napęd silnikowy 24 V DC, wskaźniki CPZ-4s',
+          'odłącznik z uziemnikiem, przekładniki napięciowe, bezpieczniki',
+          'Niejednoznaczny opis własny użytkownika',
+        ],
+      })
+    );
+
+    ensureStorageInitialized(paths);
+    const upgraded = readConstants(paths);
+
+    assert.deepEqual(upgraded.typy_stacji, ['NZ', 'BEK']);
+    assert.deepEqual(upgraded.wyposazenie_pol_sn_transformatorowe, [
+      'rozłącznik z uziemnikiem i bezpiecznikami, napęd ręczny',
+    ]);
+    assert.deepEqual(upgraded.wyposazenie_pol_sn_liniowe, [
+      'rozłącznik z uziemnikiem, napęd silnikowy 24 V DC, wskaźniki CPZ-4s',
+    ]);
+    assert.deepEqual(upgraded.wyposazenie_pol_sn_pomiarowe, [
+      'odłącznik z uziemnikiem, przekładniki napięciowe, bezpieczniki',
+    ]);
+    assert.deepEqual(upgraded.wyposazenie_pol_sn, ['Niejednoznaczny opis własny użytkownika']);
+
+    // Verify upgraded JSON was written to disk so subsequent restarts preserve manual edits
+    const rawOnDisk = JSON.parse(fs.readFileSync(paths.constantsFile, 'utf-8'));
+    assert.ok(Array.isArray(rawOnDisk.wyposazenie_pol_sn_transformatorowe));
+    assert.ok(Array.isArray(rawOnDisk.wyposazenie_pol_sn_liniowe));
+    assert.ok(Array.isArray(rawOnDisk.wyposazenie_pol_sn_pomiarowe));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

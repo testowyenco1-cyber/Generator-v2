@@ -621,9 +621,9 @@ export function estimateBlockMeasurements(block: DocumentBlock): MeasuredBlockIn
     case 'totals_box':
       return { block, totalHeightPx: 92 };
     case 'commercial_terms':
-      return { block, totalHeightPx: 175 };
+      return { block, totalHeightPx: 95 };
     case 'authorization':
-      return { block, totalHeightPx: 90 };
+      return { block, totalHeightPx: 136 };
     case 'image':
       return { block, totalHeightPx: 260, captionHeightPx: 24 };
     default:

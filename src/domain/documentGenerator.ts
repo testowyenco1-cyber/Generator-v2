@@ -849,6 +849,7 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
         phone: offer.osoba_zatwierdzajaca_telefon || '(22) 543 72 31',
         email: offer.osoba_zatwierdzajaca_email || 'bbaprawska@grupaenco.pl',
         stampLabel: 'Dokument elektroniczny ENCO',
+        signatureLabel: 'Podpis i pieczątka',
       },
     })
   );

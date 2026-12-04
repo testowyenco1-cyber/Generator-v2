@@ -11,6 +11,7 @@ import { useDialog } from '../ui/DialogProvider';
 interface EditableSelectProps {
   label?: string;
   ariaLabel?: string;
+  labelHint?: string;
   value: string;
   onChange: (val: string) => void;
   listKey: keyof ConstantLists;
@@ -24,6 +25,7 @@ interface EditableSelectProps {
 export default function EditableSelect({
   label,
   ariaLabel,
+  labelHint,
   value,
   onChange,
   listKey,
@@ -41,7 +43,9 @@ export default function EditableSelect({
   const handleAddCustom = async () => {
     const custom = await prompt({
       title: 'Dodaj własną pozycję do słownika',
-      message: label ? `Słownik dla pola: ${label}` : 'Nowa wartość zostanie zapisana na serwerze.',
+      message: label
+        ? `Słownik dla pola: ${label}${labelHint ? ` (${labelHint})` : ''}`
+        : 'Nowa wartość zostanie zapisana na serwerze.',
       defaultValue: value || '',
       placeholder: 'Wpisz nową wartość...',
       confirmLabel: 'Dodaj i wybierz',
@@ -56,12 +60,19 @@ export default function EditableSelect({
   return (
     <div className={className}>
       {label && (
-        <label
-          htmlFor={selectId}
-          className="mb-1 block text-xs font-semibold text-slate-700"
-        >
-          {label}
-        </label>
+        <div className="mb-1 flex items-center justify-between gap-2">
+          <label
+            htmlFor={selectId}
+            className="block text-xs font-semibold text-slate-700"
+          >
+            {label}
+          </label>
+          {labelHint && (
+            <span className="text-[11px] font-medium text-slate-500">
+              {labelHint}
+            </span>
+          )}
+        </div>
       )}
       <div className="flex items-center gap-1.5">
         <select

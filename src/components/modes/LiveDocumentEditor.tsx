@@ -687,6 +687,15 @@ export default function LiveDocumentEditor({
               placeholder="E-mail"
               className="rounded border border-slate-300 bg-white px-2 py-1"
             />
+            <input
+              type="text"
+              value={auth.signatureLabel ?? 'Podpis i pieczątka'}
+              onChange={(e) =>
+                markEdited({ authorization: { ...auth, signatureLabel: e.target.value } })
+              }
+              placeholder="Etykieta miejsca na podpis / pieczątkę"
+              className="col-span-2 rounded border border-slate-300 bg-white px-2 py-1 text-slate-700"
+            />
           </div>
         );
       }

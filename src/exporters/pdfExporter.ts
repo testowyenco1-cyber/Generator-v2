@@ -978,35 +978,38 @@ export async function buildOfferPdf(offer: UnifiedOffer): Promise<GeneratedPdfRe
 
     if (blk.kind === 'commercial_terms' && blk.commercialTerms) {
       const ct = blk.commercialTerms;
-      const keyW = CONTENT_W * 0.32;
-      const valW = CONTENT_W * 0.68;
+      const keyW = CONTENT_W * 0.3;
+      const valW = CONTENT_W * 0.7;
+      const termFontSize = 7.2;
 
       const measuredRows = ct.items.map((it) => {
         doc.setFont(fontName, 'normal');
-        doc.setFontSize(8.8);
-        const kLines = doc.splitTextToSize(it.label, keyW - 5);
-        const vLines = doc.splitTextToSize(it.value, valW - 5);
+        doc.setFontSize(termFontSize);
+        const kLines = doc.splitTextToSize(it.label, keyW - 4);
+        const vLines = doc.splitTextToSize(it.value, valW - 4);
         return {
           kLines,
           vLines,
-          rowH: Math.max(kLines.length, vLines.length) * lineMm(8.8) + 3.2,
+          rowH: Math.max(kLines.length, vLines.length) * lineMm(termFontSize) + 1.3,
         };
       });
+      doc.setFont(fontName, 'italic');
+      doc.setFontSize(7.4);
       const noteLines = ct.closingNote
         ? doc.splitTextToSize(ct.closingNote, CONTENT_W)
         : [];
       const totalH =
-        8 +
+        5 +
         measuredRows.reduce((a, r) => a + r.rowH, 0) +
-        (noteLines.length ? noteLines.length * lineMm(8.8) + 4 : 0);
+        (noteLines.length ? noteLines.length * lineMm(7.4) + 2.5 : 0);
 
-      ensureSpace(totalH + 2);
+      ensureSpace(totalH + 1);
 
       doc.setFont(fontName, 'bold');
-      doc.setFontSize(10.5);
+      doc.setFontSize(8.5);
       doc.setTextColor(...ENCO_BLUE);
-      doc.text(ct.heading, MARGIN_X, y + 4);
-      y += 6.5;
+      doc.text(ct.heading, MARGIN_X, y + 3);
+      y += 4.3;
 
       measuredRows.forEach((mr, rIdx) => {
         doc.setFillColor(rIdx % 2 === 1 ? 248 : 255, rIdx % 2 === 1 ? 250 : 255, rIdx % 2 === 1 ? 252 : 255);
@@ -1015,62 +1018,58 @@ export async function buildOfferPdf(offer: UnifiedOffer): Promise<GeneratedPdfRe
         doc.line(MARGIN_X + keyW, y, MARGIN_X + keyW, y + mr.rowH);
 
         doc.setFont(fontName, 'bold');
-        doc.setFontSize(8.8);
+        doc.setFontSize(termFontSize);
         doc.setTextColor(...SLATE_800);
-        doc.text(mr.kLines, MARGIN_X + 2.5, y + 4.2);
+        doc.text(mr.kLines, MARGIN_X + 2, y + 2.9);
 
         doc.setFont(fontName, 'normal');
         doc.setTextColor(...SLATE_900);
-        doc.text(mr.vLines, MARGIN_X + keyW + 2.5, y + 4.2);
+        doc.text(mr.vLines, MARGIN_X + keyW + 2, y + 2.9);
 
         y += mr.rowH;
       });
 
       if (noteLines.length) {
-        y += 4;
+        y += 2.5;
         doc.setFont(fontName, 'italic');
-        doc.setFontSize(8.8);
+        doc.setFontSize(7.4);
         doc.setTextColor(...SLATE_600);
         doc.text(noteLines, MARGIN_X, y);
-        y += noteLines.length * lineMm(8.8) + 2;
+        y += noteLines.length * lineMm(7.4) + 1;
       }
 
-      y += 3;
+      y += 2;
       pageHasContent = true;
       continue;
     }
 
     if (blk.kind === 'authorization' && blk.authorization) {
       const auth = blk.authorization;
-      const h = 24;
+      const h = 33;
       ensureSpace(h + 2);
 
       doc.setDrawColor(...SLATE_200);
       doc.setLineWidth(0.3);
       doc.line(MARGIN_X, y + 2, PAGE_W - MARGIN_X, y + 2);
 
-      doc.setFont(fontName, 'normal');
-      doc.setFontSize(8);
-      doc.setTextColor(...SLATE_500);
-      doc.text(auth.stampLabel || 'Dokument elektroniczny ENCO', MARGIN_X, y + 14);
-
+      // Left side: authorizing person details
       doc.setFont(fontName, 'normal');
       doc.setFontSize(7.8);
       doc.setTextColor(...SLATE_500);
-      doc.text((auth.heading || 'OFERTĘ AUTORYZOWAŁ').toUpperCase(), PAGE_W - MARGIN_X, y + 7, {
-        align: 'right',
-      });
+      doc.text((auth.heading || 'OFERTĘ AUTORYZOWAŁ').toUpperCase(), MARGIN_X, y + 7.5);
 
       doc.setFont(fontName, 'bold');
       doc.setFontSize(10.2);
       doc.setTextColor(...SLATE_900);
-      doc.text(auth.person || '', PAGE_W - MARGIN_X, y + 12, { align: 'right' });
+      doc.text(auth.person || '', MARGIN_X, y + 12.5);
 
+      let infoY = y + 17;
       if (auth.role) {
         doc.setFont(fontName, 'normal');
         doc.setFontSize(8.5);
         doc.setTextColor(...SLATE_600);
-        doc.text(auth.role, PAGE_W - MARGIN_X, y + 16.5, { align: 'right' });
+        doc.text(auth.role, MARGIN_X, infoY);
+        infoY += 4.2;
       }
 
       const contact = [auth.phone, auth.email].filter(Boolean).join(' · ');
@@ -1078,8 +1077,46 @@ export async function buildOfferPdf(offer: UnifiedOffer): Promise<GeneratedPdfRe
         doc.setFont(fontName, 'normal');
         doc.setFontSize(8.2);
         doc.setTextColor(...SLATE_600);
-        doc.text(contact, PAGE_W - MARGIN_X, y + 20.5, { align: 'right' });
+        doc.text(contact, MARGIN_X, infoY);
       }
+
+      if (auth.stampLabel || 'Dokument elektroniczny ENCO') {
+        doc.setFont(fontName, 'normal');
+        doc.setFontSize(7.4);
+        doc.setTextColor(...SLATE_500);
+        doc.text(auth.stampLabel || 'Dokument elektroniczny ENCO', MARGIN_X, y + 28.5);
+      }
+
+      // Right side: dedicated space for physical stamp & signature
+      const boxW = 72;
+      const boxH = 25;
+      const boxX = PAGE_W - MARGIN_X - boxW;
+      const boxY = y + 5;
+
+      doc.setFillColor(...SLATE_50);
+      doc.setDrawColor(...SLATE_300);
+      doc.setLineWidth(0.28);
+      if (typeof (doc as any).setLineDashPattern === 'function') {
+        (doc as any).setLineDashPattern([1.2, 1.2], 0);
+      }
+      doc.roundedRect(boxX, boxY, boxW, boxH, 1.5, 1.5, 'FD');
+
+      // Dotted signature line near bottom of box
+      const sigLineY = boxY + boxH - 6.5;
+      doc.setDrawColor(...SLATE_500);
+      if (typeof (doc as any).setLineDashPattern === 'function') {
+        (doc as any).setLineDashPattern([0.8, 0.8], 0);
+      }
+      doc.line(boxX + 6, sigLineY, boxX + boxW - 6, sigLineY);
+      if (typeof (doc as any).setLineDashPattern === 'function') {
+        (doc as any).setLineDashPattern([], 0);
+      }
+
+      const sigLabel = auth.signatureLabel ?? 'Podpis i pieczątka';
+      doc.setFont(fontName, 'normal');
+      doc.setFontSize(7.4);
+      doc.setTextColor(...SLATE_500);
+      doc.text(sigLabel, boxX + boxW / 2, boxY + boxH - 2.3, { align: 'center' });
 
       y += h + 2;
       pageHasContent = true;

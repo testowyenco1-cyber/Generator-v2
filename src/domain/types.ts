@@ -234,6 +234,7 @@ export interface AuthorizationPayload {
   phone: string;
   email: string;
   stampLabel: string;
+  signatureLabel?: string;
 }
 
 export interface ImagePayload {

@@ -19,6 +19,11 @@ import {
   parseUnitMultiplier,
   withStationMvSwitchgears,
 } from '../../../domain/multiUnit';
+import {
+  classifyMvPoleKind,
+  getMvPoleDictionaryKey,
+  MV_DICTIONARY_CATEGORY_LABELS,
+} from '../../../domain/mvDictionaries';
 import EditableSelect from '../../common/EditableSelect';
 
 interface MvSwitchgearSectionProps {
@@ -85,6 +90,25 @@ export default function MvSwitchgearSection({
     applyNextPoles(sn.pola.map((p) => (p.id === poleId ? { ...p, ...patch } : p)));
   };
 
+  const updatePoleName = (pole: MvPole, nextName: string) => {
+    const prevKind = classifyMvPoleKind(pole.nazwa);
+    const nextKind = classifyMvPoleKind(nextName);
+    if (prevKind !== nextKind) {
+      const prevDict = constants[getMvPoleDictionaryKey(pole.nazwa)] || [];
+      const nextDict = constants[getMvPoleDictionaryKey(nextName)] || [];
+      const currentDesc = (pole.wyposazenie || '').trim();
+      const shouldSwapDesc = !currentDesc || prevDict.includes(currentDesc);
+      if (shouldSwapDesc) {
+        updatePole(pole.id, {
+          nazwa: nextName,
+          wyposazenie: nextDict[0] || '',
+        });
+        return;
+      }
+    }
+    updatePole(pole.id, { nazwa: nextName });
+  };
+
   const addPole = () => {
     applyNextPoles([
       ...sn.pola,
@@ -92,7 +116,9 @@ export default function MvSwitchgearSection({
         id: makeId('sn-pole'),
         nazwa: 'Pole liniowe',
         ilosc: '1',
-        wyposazenie: 'rozłącznik z uziemnikiem, napęd ręczny, wskaźnik obecności napięcia',
+        wyposazenie:
+          constants.wyposazenie_pol_sn_liniowe[0] ||
+          'rozłącznik z uziemnikiem, napęd ręczny, wskaźnik obecności napięcia',
       },
     ]);
   };
@@ -304,55 +330,63 @@ export default function MvSwitchgearSection({
               </button>
             </div>
 
-            {sn.pola.map((pole, idx) => (
-              <div
-                key={pole.id}
-                className="rounded-lg border border-slate-200 bg-slate-50/50 p-3 space-y-2.5"
-              >
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 items-end">
-                  <div className="sm:col-span-6">
-                    <EditableSelect
-                      label={`Pole ${idx + 1} — Nazwa`}
-                      value={pole.nazwa}
-                      onChange={(val) => updatePole(pole.id, { nazwa: val })}
-                      listKey="nazwy_pol_sn"
-                      constants={constants}
-                      onAddConstant={onAddConstant}
-                    />
+            {sn.pola.map((pole, idx) => {
+              const poleKind = classifyMvPoleKind(pole.nazwa);
+              const dictionaryKey = getMvPoleDictionaryKey(pole.nazwa);
+              const dictionaryLabel = MV_DICTIONARY_CATEGORY_LABELS[poleKind];
+
+              return (
+                <div
+                  key={pole.id}
+                  className="rounded-lg border border-slate-200 bg-slate-50/50 p-3 space-y-2.5"
+                >
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-12 items-end">
+                    <div className="sm:col-span-6">
+                      <EditableSelect
+                        label={`Pole ${idx + 1} — Nazwa`}
+                        value={pole.nazwa}
+                        onChange={(val) => updatePoleName(pole, val)}
+                        listKey="nazwy_pol_sn"
+                        constants={constants}
+                        onAddConstant={onAddConstant}
+                      />
+                    </div>
+                    <div className="sm:col-span-4">
+                      <label className="mb-1 block text-xs font-semibold text-slate-700">
+                        Ilość
+                      </label>
+                      <input
+                        type="text"
+                        aria-label={`Ilość dla pola SN ${idx + 1}`}
+                        value={pole.ilosc}
+                        onChange={(e) => updatePole(pole.id, { ilosc: e.target.value })}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-sm tabular-nums"
+                      />
+                    </div>
+                    <div className="sm:col-span-2 flex justify-end">
+                      <button
+                        type="button"
+                        aria-label={`Usuń pole SN ${idx + 1}`}
+                        onClick={() => removePole(pole.id)}
+                        className="rounded-lg border border-slate-200 bg-white p-2 text-slate-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
-                  <div className="sm:col-span-4">
-                    <label className="mb-1 block text-xs font-semibold text-slate-700">
-                      Ilość
-                    </label>
-                    <input
-                      type="text"
-                      aria-label={`Ilość dla pola SN ${idx + 1}`}
-                      value={pole.ilosc}
-                      onChange={(e) => updatePole(pole.id, { ilosc: e.target.value })}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-sm tabular-nums"
-                    />
-                  </div>
-                  <div className="sm:col-span-2 flex justify-end">
-                    <button
-                      type="button"
-                      aria-label={`Usuń pole SN ${idx + 1}`}
-                      onClick={() => removePole(pole.id)}
-                      className="rounded-lg border border-slate-200 bg-white p-2 text-slate-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
+                  <EditableSelect
+                    label="Wyposażenie i aparaty pola"
+                    ariaLabel={`Wyposażenie i aparaty pola SN ${idx + 1}`}
+                    labelHint={`Słownik: ${dictionaryLabel}`}
+                    value={pole.wyposazenie}
+                    onChange={(val) => updatePole(pole.id, { wyposazenie: val })}
+                    listKey={dictionaryKey}
+                    constants={constants}
+                    onAddConstant={onAddConstant}
+                  />
                 </div>
-                <EditableSelect
-                  label="Wyposażenie i aparaty pola"
-                  value={pole.wyposazenie}
-                  onChange={(val) => updatePole(pole.id, { wyposazenie: val })}
-                  listKey="wyposazenie_pol_sn"
-                  constants={constants}
-                  onAddConstant={onAddConstant}
-                />
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Extra MV equipment */}

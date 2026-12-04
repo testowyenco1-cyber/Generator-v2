@@ -53,8 +53,19 @@ export interface ConstantLists {
   parametry_rozdzielnic_sn: string[];
   nazwy_pol_sn: string[];
   wyposazenie_pol_sn: string[];
+  wyposazenie_pol_sn_transformatorowe: string[];
+  wyposazenie_pol_sn_liniowe: string[];
+  wyposazenie_pol_sn_pomiarowe: string[];
   etykiety_ceny_pozycji: string[];
   opisy_ceny_pozycji: string[];
+}
+
+export function cloneConstantLists(lists: ConstantLists): ConstantLists {
+  const copy = {} as ConstantLists;
+  for (const key of Object.keys(lists) as Array<keyof ConstantLists>) {
+    copy[key] = Array.isArray(lists[key]) ? [...lists[key]] : [];
+  }
+  return copy;
 }
 
 export const DEFAULT_CONSTANT_LISTS: ConstantLists = {
@@ -192,15 +203,20 @@ export const DEFAULT_CONSTANT_LISTS: ConstantLists = {
     'Pole transformatorowo-wyłącznikowe',
     'Pole agregatowe',
   ],
-  wyposazenie_pol_sn: [
-    'rozłącznik z uziemnikiem, napęd silnikowy 24 V DC, wskaźnik obecności napięcia, styki pomocnicze, przełączniki sterowania, wskaźniki przepływu prądu zwarciowego CPZ-4s',
+  wyposazenie_pol_sn: [],
+  wyposazenie_pol_sn_transformatorowe: [
     'rozłącznik z uziemnikiem i bezpiecznikami, napęd ręczny, wskaźnik obecności napięcia, styki pomocnicze',
+    'rozłącznik z uziemnikiem i bezpiecznikami, napęd silnikowy 24 V DC, wskaźnik obecności napięcia, styki pomocnicze, wyzwalacz wzrostowy',
+    'wyłącznik próżniowy, rozłącznik z uziemnikiem, zabezpieczenie cyfrowe transformatora, przekładniki prądowe, napęd silnikowy 24 V DC, wskaźnik obecności napięcia',
+  ],
+  wyposazenie_pol_sn_liniowe: [
+    'rozłącznik z uziemnikiem, napęd silnikowy 24 V DC, wskaźnik obecności napięcia, styki pomocnicze, przełączniki sterowania, wskaźniki przepływu prądu zwarciowego CPZ-4s',
     'rozłącznik z uziemnikiem, napęd ręczny, wskaźnik obecności napięcia, styki pomocnicze',
-    'odłącznik z uziemnikiem, przekładniki napięciowe, bezpieczniki, wskaźnik obecności napięcia, styki pomocnicze',
     'wyłącznik próżniowy, rozłącznik z uziemnikiem, zabezpieczenie cyfrowe (np. VIP 400), przekładniki prądowe, napęd silnikowy 24 V DC, wskaźnik obecności napięcia',
-    'rozłącznik z uziemnikiem, napęd ręczny, wskaźnik obecności napięcia',
-    'wyłącznik próżniowy, zabezpieczenie cyfrowe, napęd silnikowy 24 V DC, wskaźnik obecności napięcia',
-    'wyłącznik z zabezpieczeniem nadprądowym, napęd silnikowy, styki sygnalizacyjne',
+  ],
+  wyposazenie_pol_sn_pomiarowe: [
+    'odłącznik z uziemnikiem, przekładniki napięciowe, bezpieczniki, wskaźnik obecności napięcia, styki pomocnicze',
+    'odłącznik z uziemnikiem, przekładniki napięciowe i prądowe do układu pomiarowo-rozliczeniowego, bezpieczniki, styki pomocnicze',
   ],
   etykiety_ceny_pozycji: [
     'Cena pozycji netto:',

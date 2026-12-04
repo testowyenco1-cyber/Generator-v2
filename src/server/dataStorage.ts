@@ -5,7 +5,11 @@
 
 import fs from 'fs';
 import path from 'path';
-import { ConstantLists, DEFAULT_CONSTANT_LISTS } from '../domain/constants';
+import { ConstantLists } from '../domain/constants';
+import {
+  needsLegacyMvDictionaryMigration,
+  normalizeAndMigrateConstants,
+} from '../domain/mvDictionaries';
 import {
   enforceSingleDefaultPerGroup,
   migrateLegacyDefaultTemplatesToFavorites,
@@ -144,20 +148,7 @@ export function writeJsonFileAtomic(filePath: string, payload: unknown): boolean
 }
 
 export function sanitizeConstantsPayload(payload: unknown): ConstantLists {
-  const source =
-    payload && typeof payload === 'object' && !Array.isArray(payload)
-      ? (payload as Record<string, unknown>)
-      : {};
-  const sanitized: ConstantLists = { ...DEFAULT_CONSTANT_LISTS };
-  for (const key of Object.keys(DEFAULT_CONSTANT_LISTS) as Array<keyof ConstantLists>) {
-    if (Array.isArray(source[key])) {
-      sanitized[key] = source[key]
-        .filter((item: unknown): item is string => typeof item === 'string')
-        .map((item: string) => item.trim())
-        .filter(Boolean);
-    }
-  }
-  return sanitized;
+  return normalizeAndMigrateConstants(payload);
 }
 
 export function sortClientsAlphabetically(list: any[]): any[] {
@@ -269,6 +260,11 @@ export function ensureStorageInitialized(paths: StoragePaths): void {
       ? readJsonFile<unknown>(paths.legacyFiles.constants, {})
       : {};
     writeJsonFileAtomic(paths.constantsFile, sanitizeConstantsPayload(legacyConstants));
+  } else {
+    const currentRawConstants = readJsonFile<Record<string, unknown>>(paths.constantsFile, {});
+    if (needsLegacyMvDictionaryMigration(currentRawConstants)) {
+      writeJsonFileAtomic(paths.constantsFile, normalizeAndMigrateConstants(currentRawConstants));
+    }
   }
 
   // 4. Clients database (Baza klientów)
@@ -315,15 +311,8 @@ export function writeOffers(paths: StoragePaths, offers: any[]): boolean {
 }
 
 export function readConstants(paths: StoragePaths): ConstantLists {
-  const stored = readJsonFile<Partial<ConstantLists>>(paths.constantsFile, {});
-  const storedObj = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
-  const merged: ConstantLists = { ...DEFAULT_CONSTANT_LISTS };
-  for (const key of Object.keys(DEFAULT_CONSTANT_LISTS) as Array<keyof ConstantLists>) {
-    if (Array.isArray(storedObj[key])) {
-      merged[key] = storedObj[key] as string[];
-    }
-  }
-  return merged;
+  const stored = readJsonFile<unknown>(paths.constantsFile, {});
+  return normalizeAndMigrateConstants(stored);
 }
 
 export function writeConstants(paths: StoragePaths, lists: ConstantLists): boolean {
