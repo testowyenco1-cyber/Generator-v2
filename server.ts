@@ -10,12 +10,15 @@ import { GoogleGenAI } from "@google/genai";
 
 import { ConstantLists } from "./src/domain/constants";
 import {
+  deleteFavoriteRecord as storageDeleteFavorite,
   ensureStorageInitialized,
   exportFullBackup,
   getStorageInfo,
+  patchFavoriteRecord as storagePatchFavorite,
   readAuthorizers as storageReadAuthorizers,
   readClients as storageReadClients,
   readConstants as storageReadConstants,
+  readFavorites as storageReadFavorites,
   readOffers as storageReadOffers,
   readTemplates as storageReadTemplates,
   resolveStoragePaths,
@@ -23,6 +26,7 @@ import {
   sanitizeConstantsPayload,
   sortAuthorizersAlphabetically,
   sortClientsAlphabetically,
+  upsertFavoriteRecord as storageUpsertFavorite,
   writeAuthorizers as storageWriteAuthorizers,
   writeClients as storageWriteClients,
   writeConstants as storageWriteConstants,
@@ -301,6 +305,53 @@ async function startServer() {
     res.json({ status: "deleted", id, authorizers: sorted });
   });
 
+  // Get all favorite station configurations (NZ / BEK)
+  app.get("/api/favorites", (req, res) => {
+    res.json(storageReadFavorites(storagePaths));
+  });
+
+  // Create or update a favorite station configuration
+  app.post("/api/favorites", (req, res) => {
+    try {
+      const result = storageUpsertFavorite(storagePaths, req.body);
+      res.json({ status: "success", favorite: result.favorite, favorites: result.favorites });
+    } catch (err: any) {
+      res.status(400).json({
+        error: err?.message || "Nie udało się zapisać ulubionej konfiguracji.",
+      });
+    }
+  });
+
+  // Update, rename, edit config, or toggle default on an existing favorite
+  app.patch("/api/favorites/:id", (req, res) => {
+    try {
+      const result = storagePatchFavorite(storagePaths, req.params.id, req.body);
+      if (!result) {
+        return res.status(404).json({ error: "Nie znaleziono ulubionej konfiguracji o podanym ID." });
+      }
+      res.json({ status: "success", favorite: result.favorite, favorites: result.favorites });
+    } catch (err: any) {
+      res.status(400).json({
+        error: err?.message || "Nie udało się zaktualizować ulubionej konfiguracji.",
+      });
+    }
+  });
+
+  // Delete a favorite station configuration
+  app.delete("/api/favorites/:id", (req, res) => {
+    try {
+      const remaining = storageDeleteFavorite(storagePaths, req.params.id);
+      if (!remaining) {
+        return res.status(404).json({ error: "Nie znaleziono ulubionej konfiguracji o podanym ID." });
+      }
+      res.json({ status: "deleted", id: req.params.id, favorites: remaining });
+    } catch (err: any) {
+      res.status(500).json({
+        error: err?.message || "Nie udało się usunąć ulubionej konfiguracji.",
+      });
+    }
+  });
+
   // Storage directory & separated database files metadata
   app.get("/api/storage-info", (req, res) => {
     res.json(getStorageInfo(storagePaths));
@@ -416,6 +467,7 @@ ${typeof context === "string" && context.trim() ? `Lokalizacja tego pola w oferc
     console.log(`  - Słowniki: ${storagePaths.constantsFile}`);
     console.log(`  - Klienci:  ${storagePaths.clientsFile}`);
     console.log(`  - Osoby autoryzujące: ${storagePaths.authorizersFile}`);
+    console.log(`  - Ulubione stacje: ${storagePaths.favoritesFile}`);
     console.log(`  - Oferty:   ${storagePaths.offersFile}`);
     console.log(`  - Szablony: ${storagePaths.templatesFile}`);
   });

@@ -570,13 +570,17 @@ export function createDefaultStation(
 export function createDefaultUnifiedOffer(
   type: StationTemplateType,
   lastOfferNumber?: string,
-  template?: UnifiedOffer | null
+  template?: UnifiedOffer | null,
+  initialStation?: StationItem | null
 ): UnifiedOffer {
   const nextNumerOferty = generateNextOfferNumber(lastOfferNumber);
   const dateStr = new Date().toLocaleDateString('pl-PL');
 
   if (template) {
     const cloned: UnifiedOffer = JSON.parse(JSON.stringify(template));
+    const templateStations = (cloned.stations || []).map((st, idx) =>
+      normalizeStationItem({ ...st, id: makeId(`st-${idx + 1}`) }, cloned, idx)
+    );
     return {
       ...cloned,
       id: makeId('enco'),
@@ -584,15 +588,12 @@ export function createDefaultUnifiedOffer(
       data_oferty: dateStr,
       numer_oferty: nextNumerOferty,
       wersja: '01',
-      stations: (cloned.stations || []).map((st, idx) => ({
-        ...st,
-        id: makeId(`st-${idx + 1}`),
-      })),
+      stations: initialStation ? [initialStation] : templateStations,
       documentState: { blocks: [] },
     };
   }
 
-  const firstStation = createDefaultStation(type, 0);
+  const firstStation = initialStation || createDefaultStation(type, 0);
 
   return {
     id: makeId('enco'),

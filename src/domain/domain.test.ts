@@ -26,6 +26,9 @@ import {
   DEFAULT_LV_OUTGOING_VARIANT,
   getLvOutgoingVariantDisplay,
   LV_OUTGOING_VARIANTS,
+  moveLvPoleDown,
+  moveLvPoleUp,
+  reorderLvPoles,
   syncLvOutgoingWithCount,
   syncMvPolesWithTotalCount,
 } from './switchgear';
@@ -54,6 +57,16 @@ import {
   withStationLvSwitchgears,
   withStationMvSwitchgears,
 } from './multiUnit';
+import {
+  buildStationFromDefaultsOrFavorite,
+  enforceSingleDefaultPerGroup,
+  instantiateStationFromFavorite,
+  migrateLegacyDefaultTemplatesToFavorites,
+  resolveDefaultFavorite,
+  resolveStationFavoriteGroup,
+  sanitizeStationForFavorite,
+} from './favorites';
+import { StationFavorite } from './types';
 
 test('pricing parses Polish and international formats accurately', () => {
   assert.equal(parsePrice('304 000 zł'), 304000);
@@ -640,5 +653,204 @@ test('legacy single-unit normalization populates multi-unit arrays with default 
   assert.equal(getStationLvSwitchgears(st)[0].ilosc_sztuk, '1');
 });
 
+test('favorites strictly separate NZ and BEK groups with independent single default per group', () => {
+  const nz1Base = createDefaultStation('stacja_nz', 0, 'POST NZ');
+  nz1Base.budynek.wymiary_dlugosc = '2.40';
+  nz1Base.rozdzielnica_nn.typ_pola_odplywowego = 'ARS2 Smart Pro 400A';
 
+  const nz2Base = createDefaultStation('stacja_nz', 0, 'POST NZ-3DRZWI');
+  nz2Base.budynek.wymiary_szerokosc = '3.10';
 
+  const bek1Base = createDefaultStation('stacja_bek', 0, 'STACJA BEK');
+  bek1Base.budynek.wymiary_dlugosc = '2.80';
+
+  assert.equal(resolveStationFavoriteGroup(nz1Base), 'NZ');
+  assert.equal(resolveStationFavoriteGroup(bek1Base), 'BEK');
+
+  let list: StationFavorite[] = [
+    {
+      id: 'fav-nz-1',
+      name: 'NZ210/240 – standardowa',
+      stationType: 'NZ',
+      isDefault: true,
+      station: sanitizeStationForFavorite(nz1Base, 'NZ'),
+    },
+    {
+      id: 'fav-nz-2',
+      name: 'NZ210/290 – 3-drzwiowa',
+      stationType: 'NZ',
+      isDefault: false,
+      station: sanitizeStationForFavorite(nz2Base, 'NZ'),
+    },
+    {
+      id: 'fav-bek-1',
+      name: 'BEK – standardowa',
+      stationType: 'BEK',
+      isDefault: true,
+      station: sanitizeStationForFavorite(bek1Base, 'BEK'),
+    },
+  ];
+
+  // Setting fav-nz-2 as default NZ must unset fav-nz-1 ONLY and leave BEK default untouched
+  list = enforceSingleDefaultPerGroup(list, 'fav-nz-2', 'NZ', true);
+  assert.equal(resolveDefaultFavorite(list, 'NZ')?.id, 'fav-nz-2');
+  assert.equal(list.find((f) => f.id === 'fav-nz-1')?.isDefault, false);
+  assert.equal(resolveDefaultFavorite(list, 'BEK')?.id, 'fav-bek-1');
+
+  // Building new stations picks matching default per type
+  const builtNz = buildStationFromDefaultsOrFavorite('stacja_nz', 0, list);
+  assert.equal(builtNz.usedFavorite?.id, 'fav-nz-2');
+  assert.equal(builtNz.station.budynek.wymiary_szerokosc, '3.10');
+
+  const builtBek = buildStationFromDefaultsOrFavorite('stacja_bek', 1, list);
+  assert.equal(builtBek.usedFavorite?.id, 'fav-bek-1');
+  assert.equal(builtBek.station.budynek.wymiary_dlugosc, '2.80');
+
+  // Empty favorites fall back gracefully to built-in default station
+  const builtFallback = buildStationFromDefaultsOrFavorite('stacja_nz', 0, []);
+  assert.equal(builtFallback.usedFavorite, null);
+  assert.equal(builtFallback.station.budynek.typ_budynku, 'NZ');
+});
+
+test('using a favorite produces an independent deep clone with fresh IDs', () => {
+  const srcStation = createDefaultStation('stacja_nz', 0, 'POST TEST');
+  srcStation.budynek.kolor_obudowa = 'RAL 9002';
+
+  const fav: StationFavorite = {
+    id: 'fav-iso-1',
+    name: 'NZ izolowana',
+    stationType: 'NZ',
+    isDefault: true,
+    station: sanitizeStationForFavorite(srcStation, 'NZ'),
+  };
+
+  const offer = createDefaultUnifiedOffer(
+    'stacja_nz',
+    'L. Dz. 700/06/26',
+    null,
+    instantiateStationFromFavorite(fav, 0)
+  );
+  const inserted = offer.stations[0];
+  assert.notEqual(inserted.id, fav.station.id);
+  assert.notEqual(inserted.budynek.id, fav.station.budynek.id);
+
+  // Mutating offer station does not alter saved favorite
+  inserted.budynek.kolor_obudowa = 'RAL 7016';
+  inserted.rozdzielnica_sn.pola[0].ilosc = '99';
+  assert.equal(fav.station.budynek.kolor_obudowa, 'RAL 9002');
+  assert.notEqual(fav.station.rozdzielnica_sn.pola[0].ilosc, '99');
+
+  // Mutating favorite afterwards does not alter already-created offer
+  fav.station.budynek.kolor_obudowa = 'RAL 1013';
+  assert.equal(inserted.budynek.kolor_obudowa, 'RAL 7016');
+});
+
+test('migrateLegacyDefaultTemplatesToFavorites extracts NZ and BEK defaults cleanly', () => {
+  const nzOffer = createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 1/01/26');
+  nzOffer.stations[0].budynek.wymiary_dlugosc = '2.45';
+  const bekOffer = createDefaultUnifiedOffer('stacja_bek', 'L. Dz. 2/01/26');
+  bekOffer.stations[0].budynek.wymiary_dlugosc = '2.95';
+
+  const migrated = migrateLegacyDefaultTemplatesToFavorites({
+    [`${GLOBAL_DEFAULT_TEMPLATE_KEY}`]: nzOffer,
+    [getDefaultTemplateKeyForType('stacja_bek')]: bekOffer,
+  });
+
+  assert.equal(migrated.length, 2);
+  const nzDefault = resolveDefaultFavorite(migrated, 'NZ');
+  const bekDefault = resolveDefaultFavorite(migrated, 'BEK');
+  assert.equal(nzDefault?.station.budynek.wymiary_dlugosc, '2.45');
+  assert.equal(bekDefault?.station.budynek.wymiary_dlugosc, '2.95');
+});
+
+test('NN pole reordering moves whole objects cleanly and preserves order across document, reload, and favorites', () => {
+  const offer = createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 810/12/26');
+  const st = offer.stations[0];
+
+  const basePoles = [
+    { id: 'nn-1', nazwa: 'Pole zasilające', parametry: 'Rozłącznik: SIRCO 1250A', ilosc: '1' },
+    { id: 'nn-2', nazwa: 'Pola odpływowe A', parametry: 'ARS2 400A', ilosc: '8' },
+    { id: 'nn-3', nazwa: 'Pola odpływowe B', parametry: 'AR3 630A', ilosc: '4' },
+    { id: 'nn-4', nazwa: 'Przekładniki prądowe', parametry: 'wzorcowane', ilosc: '1 kpl.' },
+  ];
+
+  // Out-of-bounds moves are safe no-ops
+  assert.deepEqual(moveLvPoleUp(basePoles, 0), basePoles);
+  assert.deepEqual(moveLvPoleDown(basePoles, basePoles.length - 1), basePoles);
+
+  // Move pole index 2 up -> index 1
+  const movedUp = moveLvPoleUp(basePoles, 2);
+  assert.deepEqual(
+    movedUp.map((p) => p.id),
+    ['nn-1', 'nn-3', 'nn-2', 'nn-4']
+  );
+  // Original array was not mutated
+  assert.deepEqual(
+    basePoles.map((p) => p.id),
+    ['nn-1', 'nn-2', 'nn-3', 'nn-4']
+  );
+  // All fields moved with the pole object
+  assert.equal(movedUp[1].nazwa, 'Pola odpływowe B');
+  assert.equal(movedUp[1].parametry, 'AR3 630A');
+  assert.equal(movedUp[1].ilosc, '4');
+
+  // Drag-drop style move: move index 3 ('nn-4') to index 0
+  const reordered = reorderLvPoles(movedUp, 3, 0);
+  assert.deepEqual(
+    reordered.map((p) => p.id),
+    ['nn-4', 'nn-1', 'nn-3', 'nn-2']
+  );
+
+  // Move down: move index 0 back to index 1
+  const movedDown = moveLvPoleDown(reordered, 0);
+  assert.deepEqual(
+    movedDown.map((p) => p.id),
+    ['nn-1', 'nn-4', 'nn-3', 'nn-2']
+  );
+
+  // Apply to station (sync both rozdzielnica_nn and rozdzielnice_nn)
+  st.rozdzielnica_nn.pola = movedDown;
+  st.rozdzielnice_nn = [{ ...st.rozdzielnica_nn, pola: movedDown }];
+
+  // 1. Document blocks match exact order and values
+  const blocks = generateDocumentBlocksFromOffer(offer);
+  const nnTable = blocks.find((b) => b.sourceKey?.endsWith(':nn:table'));
+  assert.deepEqual(nnTable?.table?.rows, [
+    ['Pole zasilające', 'Rozłącznik: SIRCO 1250A', '1'],
+    ['Przekładniki prądowe', 'wzorcowane', '1 kpl.'],
+    ['Pola odpływowe B', 'AR3 630A', '4'],
+    ['Pola odpływowe A', 'ARS2 400A', '8'],
+  ]);
+
+  // 2. Save & reload (JSON roundtrip + migration normalization) preserves exact order
+  const reloaded = migrateLegacyOffer(JSON.parse(JSON.stringify(offer)));
+  assert.deepEqual(
+    reloaded.stations[0].rozdzielnica_nn.pola.map((p) => [p.nazwa, p.parametry, p.ilosc]),
+    [
+      ['Pole zasilające', 'Rozłącznik: SIRCO 1250A', '1'],
+      ['Przekładniki prądowe', 'wzorcowane', '1 kpl.'],
+      ['Pola odpływowe B', 'AR3 630A', '4'],
+      ['Pola odpływowe A', 'ARS2 400A', '8'],
+    ]
+  );
+
+  // 3. Favorites save & load preserves exact NN pole order while generating fresh IDs
+  const fav: StationFavorite = {
+    id: 'fav-nn-order',
+    name: 'NZ kolejność NN',
+    stationType: 'NZ',
+    isDefault: false,
+    station: sanitizeStationForFavorite(st, 'NZ'),
+  };
+  const fromFav = instantiateStationFromFavorite(fav, 0);
+  assert.deepEqual(
+    fromFav.rozdzielnica_nn.pola.map((p) => [p.nazwa, p.parametry, p.ilosc]),
+    [
+      ['Pole zasilające', 'Rozłącznik: SIRCO 1250A', '1'],
+      ['Przekładniki prądowe', 'wzorcowane', '1 kpl.'],
+      ['Pola odpływowe B', 'AR3 630A', '4'],
+      ['Pola odpływowe A', 'ARS2 400A', '8'],
+    ]
+  );
+  assert.notEqual(fromFav.rozdzielnica_nn.pola[0].id, fav.station.rozdzielnica_nn.pola[0].id);
+});

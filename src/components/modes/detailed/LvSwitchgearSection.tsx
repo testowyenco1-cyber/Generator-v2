@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState } from 'react';
-import { Copy, Plus, Sparkles, Trash2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, Copy, GripVertical, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { ConstantLists } from '../../../domain/constants';
 import { LvPole, LvSwitchgearSpec, StationItem } from '../../../domain/types';
 import { makeId } from '../../../domain/migration';
@@ -16,6 +16,9 @@ import {
   isCanonicalLvVariant,
   isLvOutgoingPole,
   LV_OUTGOING_VARIANTS,
+  moveLvPoleDown,
+  moveLvPoleUp,
+  reorderLvPoles,
   syncLvOutgoingWithCount,
 } from '../../../domain/switchgear';
 import {
@@ -41,9 +44,14 @@ export default function LvSwitchgearSection({
   onAiEnhance,
 }: LvSwitchgearSectionProps) {
   const [selectedUnitIdx, setSelectedUnitIdx] = useState(0);
+  const [draggedPoleIdx, setDraggedPoleIdx] = useState<number | null>(null);
+  const [dragOverPoleIdx, setDragOverPoleIdx] = useState<number | null>(null);
+  const rowRefs = useRef<Record<number, HTMLDivElement | null>>({});
 
   useEffect(() => {
     setSelectedUnitIdx(0);
+    setDraggedPoleIdx(null);
+    setDragOverPoleIdx(null);
   }, [station.id]);
 
   const lvUnits = getStationLvSwitchgears(station);
@@ -104,6 +112,19 @@ export default function LvSwitchgearSection({
 
   const removePole = (poleId: string) => {
     applyNextPoles(nn.pola.filter((p) => p.id !== poleId));
+  };
+
+  const handleMovePoleUp = (index: number) => {
+    applyNextPoles(moveLvPoleUp(nn.pola, index));
+  };
+
+  const handleMovePoleDown = (index: number) => {
+    applyNextPoles(moveLvPoleDown(nn.pola, index));
+  };
+
+  const handleReorderPole = (fromIndex: number, toIndex: number) => {
+    if (fromIndex === toIndex) return;
+    applyNextPoles(reorderLvPoles(nn.pola, fromIndex, toIndex));
   };
 
   const outgoingPolesCount = countLvOutgoingPoles(nn.pola);
@@ -288,16 +309,21 @@ export default function LvSwitchgearSection({
 
             {/* Dynamic LV Poles */}
             <div className="space-y-2.5 border-t border-slate-100 pt-4">
-              <div className="flex items-center justify-between">
-                <span
-                  data-testid="nn-outgoing-poles-counter"
-                  className="text-xs font-bold uppercase tracking-wide text-slate-600"
-                >
-                  Sekcje i pola nN — pola odpływowe: {outgoingPolesCount}{' '}
-                  <span className="font-normal normal-case text-slate-500">
-                    (sekcji w tabeli: {nn.pola.length})
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span
+                    data-testid="nn-outgoing-poles-counter"
+                    className="text-xs font-bold uppercase tracking-wide text-slate-600"
+                  >
+                    Sekcje i pola nN — pola odpływowe: {outgoingPolesCount}{' '}
+                    <span className="font-normal normal-case text-slate-500">
+                      (sekcji w tabeli: {nn.pola.length})
+                    </span>
                   </span>
-                </span>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Przeciągnij wiersz za uchwyt lub użyj przycisków ↑/↓, aby zmienić kolejność pól w ofercie i wydruku.
+                  </p>
+                </div>
                 <button
                   type="button"
                   onClick={addPole}
@@ -308,57 +334,160 @@ export default function LvSwitchgearSection({
                 </button>
               </div>
 
-              {nn.pola.map((pole, idx) => (
-                <div
-                  key={pole.id}
-                  className="grid grid-cols-1 gap-2 rounded-lg border border-slate-200 bg-slate-50/50 p-3 sm:grid-cols-12 items-end"
-                >
-                  <div className="sm:col-span-4">
-                    <label className="mb-1 block text-xs font-semibold text-slate-700">
-                      Nazwa sekcji / pola
-                    </label>
-                    <input
-                      type="text"
-                      aria-label={`Nazwa pola nN ${idx + 1}`}
-                      value={pole.nazwa}
-                      onChange={(e) => updatePole(pole.id, { nazwa: e.target.value })}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
-                    />
-                  </div>
-                  <div className="sm:col-span-5">
-                    <EditableSelect
-                      label="Aparatura / parametry"
-                      value={pole.parametry}
-                      onChange={(val) => updatePole(pole.id, { parametry: val })}
-                      listKey="typy_aparatow_nn"
-                      constants={constants}
-                      onAddConstant={onAddConstant}
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="mb-1 block text-xs font-semibold text-slate-700">
-                      Ilość
-                    </label>
-                    <input
-                      type="text"
-                      aria-label={`Ilość pola nN ${idx + 1}`}
-                      value={pole.ilosc}
-                      onChange={(e) => updatePole(pole.id, { ilosc: e.target.value })}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs tabular-nums"
-                    />
-                  </div>
-                  <div className="sm:col-span-1 flex justify-end">
-                    <button
-                      type="button"
-                      aria-label={`Usuń pole nN ${idx + 1}`}
-                      onClick={() => removePole(pole.id)}
-                      className="rounded-lg border border-slate-200 bg-white p-2 text-slate-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+              <div className="space-y-2" data-testid="nn-poles-list">
+                {nn.pola.map((pole, idx) => {
+                  const isDragging = draggedPoleIdx === idx;
+                  const isDropTarget = dragOverPoleIdx === idx && draggedPoleIdx !== null && draggedPoleIdx !== idx;
+                  return (
+                    <div
+                      key={pole.id || idx}
+                      ref={(el) => {
+                        rowRefs.current[idx] = el;
+                      }}
+                      data-testid={`nn-pole-row-${idx}`}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (dragOverPoleIdx !== idx) {
+                          setDragOverPoleIdx(idx);
+                        }
+                      }}
+                      onDragLeave={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                          if (dragOverPoleIdx === idx) {
+                            setDragOverPoleIdx(null);
+                          }
+                        }
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const transferRaw = e.dataTransfer.getData('text/plain');
+                        const parsedFrom =
+                          draggedPoleIdx !== null
+                            ? draggedPoleIdx
+                            : Number.parseInt(transferRaw, 10);
+                        setDraggedPoleIdx(null);
+                        setDragOverPoleIdx(null);
+                        if (Number.isInteger(parsedFrom) && parsedFrom >= 0 && parsedFrom < nn.pola.length) {
+                          handleReorderPole(parsedFrom, idx);
+                        }
+                      }}
+                      className={`flex flex-col gap-2 rounded-lg border p-3 transition-colors sm:flex-row sm:items-end ${
+                        isDragging
+                          ? 'border-dashed border-[#004a99] bg-blue-50/40 opacity-60'
+                          : isDropTarget
+                          ? 'border-[#004a99] bg-blue-50/60 ring-2 ring-[#004a99]/25'
+                          : 'border-slate-200 bg-slate-50/50'
+                      }`}
                     >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                      {/* Drag Handle */}
+                      <div className="flex items-center justify-between sm:block sm:shrink-0">
+                        <div
+                          draggable={nn.pola.length > 1}
+                          data-testid={`nn-pole-drag-${idx}`}
+                          aria-label={`Przeciągnij pole nN ${idx + 1}: ${pole.nazwa || 'Sekcja'}`}
+                          title="Przeciągnij, aby zmienić kolejność"
+                          onDragStart={(e) => {
+                            setDraggedPoleIdx(idx);
+                            setDragOverPoleIdx(idx);
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', String(idx));
+                            const rowEl = rowRefs.current[idx];
+                            if (rowEl && e.dataTransfer.setDragImage) {
+                              e.dataTransfer.setDragImage(rowEl, 24, 24);
+                            }
+                          }}
+                          onDragEnd={() => {
+                            setDraggedPoleIdx(null);
+                            setDragOverPoleIdx(null);
+                          }}
+                          className={`inline-flex h-9 w-8 select-none items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-400 transition-colors ${
+                            nn.pola.length > 1
+                              ? 'cursor-grab hover:border-[#004a99]/40 hover:text-[#004a99] active:cursor-grabbing'
+                              : 'cursor-default opacity-40'
+                          }`}
+                        >
+                          <GripVertical className="h-4 w-4" />
+                        </div>
+                        <span className="text-[11px] font-mono font-semibold text-slate-400 sm:hidden">
+                          Poz. {idx + 1}
+                        </span>
+                      </div>
+
+                      {/* Pole Fields */}
+                      <div className="grid flex-1 min-w-0 grid-cols-1 gap-2 sm:grid-cols-12 items-end">
+                        <div className="sm:col-span-4">
+                          <label className="mb-1 block text-xs font-semibold text-slate-700">
+                            Nazwa sekcji / pola
+                          </label>
+                          <input
+                            type="text"
+                            aria-label={`Nazwa pola nN ${idx + 1}`}
+                            value={pole.nazwa}
+                            onChange={(e) => updatePole(pole.id, { nazwa: e.target.value })}
+                            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                          />
+                        </div>
+                        <div className="sm:col-span-6">
+                          <EditableSelect
+                            label="Aparatura / parametry"
+                            value={pole.parametry}
+                            onChange={(val) => updatePole(pole.id, { parametry: val })}
+                            listKey="typy_aparatow_nn"
+                            constants={constants}
+                            onAddConstant={onAddConstant}
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="mb-1 block text-xs font-semibold text-slate-700">
+                            Ilość
+                          </label>
+                          <input
+                            type="text"
+                            aria-label={`Ilość pola nN ${idx + 1}`}
+                            value={pole.ilosc}
+                            onChange={(e) => updatePole(pole.id, { ilosc: e.target.value })}
+                            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 font-mono text-xs tabular-nums"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Reorder Up/Down & Delete Actions */}
+                      <div className="flex shrink-0 items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          aria-label={`Przesuń pole nN ${idx + 1} w górę`}
+                          title="Przesuń w górę"
+                          onClick={() => handleMovePoleUp(idx)}
+                          className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:border-[#004a99]/40 hover:bg-blue-50/70 hover:text-[#004a99] disabled:cursor-not-allowed disabled:opacity-35"
+                        >
+                          <ArrowUp className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === nn.pola.length - 1}
+                          aria-label={`Przesuń pole nN ${idx + 1} w dół`}
+                          title="Przesuń w dół"
+                          onClick={() => handleMovePoleDown(idx)}
+                          className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:border-[#004a99]/40 hover:bg-blue-50/70 hover:text-[#004a99] disabled:cursor-not-allowed disabled:opacity-35"
+                        >
+                          <ArrowDown className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Usuń pole nN ${idx + 1}`}
+                          title="Usuń pole nN"
+                          onClick={() => removePole(pole.id)}
+                          className="rounded-lg border border-slate-200 bg-white p-2 text-slate-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </>
         )}

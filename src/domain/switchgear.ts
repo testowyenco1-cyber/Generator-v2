@@ -338,3 +338,45 @@ export function applyLvOutgoingVariant(
     pola: nextPola,
   };
 }
+
+/**
+ * Reorders LV switchgear pole rows immutably by moving the whole LvPole object
+ * from `fromIndex` to `toIndex`, preserving every property (id, nazwa, parametry, ilosc).
+ */
+export function reorderLvPoles(
+  pola: LvPole[] | undefined | null,
+  fromIndex: number,
+  toIndex: number
+): LvPole[] {
+  const list = Array.isArray(pola) ? pola : [];
+  if (
+    !Number.isInteger(fromIndex) ||
+    !Number.isInteger(toIndex) ||
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= list.length ||
+    toIndex >= list.length ||
+    fromIndex === toIndex
+  ) {
+    return [...list];
+  }
+  const next = [...list];
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  return next;
+}
+
+export function moveLvPoleUp(
+  pola: LvPole[] | undefined | null,
+  index: number
+): LvPole[] {
+  return reorderLvPoles(pola, index, index - 1);
+}
+
+export function moveLvPoleDown(
+  pola: LvPole[] | undefined | null,
+  index: number
+): LvPole[] {
+  return reorderLvPoles(pola, index, index + 1);
+}
+

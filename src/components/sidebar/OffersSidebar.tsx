@@ -13,24 +13,32 @@ import {
   HardDrive,
   Search,
   ShieldCheck,
+  Star,
   Trash2,
   Upload,
   Users,
 } from 'lucide-react';
-import { StationTemplateType, UnifiedOffer } from '../../domain/types';
+import { StationFavorite, StationTemplateType, UnifiedOffer } from '../../domain/types';
 import { sortOffersNewestFirst } from '../../domain/numbering';
-import { isDefaultTemplateKey, resolveDefaultOfferTemplate } from '../../domain/defaults';
+import { isDefaultTemplateKey } from '../../domain/defaults';
+import { resolveDefaultFavorite } from '../../domain/favorites';
 import { useDialog } from '../ui/DialogProvider';
 
 interface OffersSidebarProps {
   offers: UnifiedOffer[];
   selectedOfferId: string;
   templates: Record<string, UnifiedOffer>;
+  favorites: StationFavorite[];
   onSelectOffer: (id: string) => void;
-  onCreateOffer: (type: StationTemplateType, templateKey?: string) => void;
+  onCreateOffer: (
+    type: StationTemplateType,
+    templateKey?: string,
+    explicitFavoriteId?: string
+  ) => void;
   onDuplicateOffer: (offer: UnifiedOffer) => void;
   onDeleteOffer: (offer: UnifiedOffer) => void;
   onImportOffers: (rawOffers: any[]) => void;
+  onOpenFavorites: () => void;
   onOpenDictionaries: () => void;
   onOpenClientsDatabase: () => void;
   onOpenAuthorizersDatabase: () => void;
@@ -44,11 +52,13 @@ export default function OffersSidebar({
   offers,
   selectedOfferId,
   templates,
+  favorites,
   onSelectOffer,
   onCreateOffer,
   onDuplicateOffer,
   onDeleteOffer,
   onImportOffers,
+  onOpenFavorites,
   onOpenDictionaries,
   onOpenClientsDatabase,
   onOpenAuthorizersDatabase,
@@ -83,9 +93,8 @@ export default function OffersSidebar({
   }, [offers, search]);
 
   const templateKeys = Object.keys(templates || {}).filter((k) => !isDefaultTemplateKey(k));
-  const nzDefault = resolveDefaultOfferTemplate(templates, 'stacja_nz');
-  const bekDefault = resolveDefaultOfferTemplate(templates, 'stacja_bek');
-  const compDefault = resolveDefaultOfferTemplate(templates, 'komponenty');
+  const nzDefaultFavorite = resolveDefaultFavorite(favorites, 'NZ');
+  const bekDefaultFavorite = resolveDefaultFavorite(favorites, 'BEK');
 
   const handleExportJson = () => {
     const blob = new Blob([JSON.stringify(offers, null, 2)], { type: 'application/json' });
@@ -149,10 +158,13 @@ export default function OffersSidebar({
                 }}
                 className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm text-slate-800 hover:bg-slate-50"
               >
-                <span>Stacja transformatorowa NZ</span>
-                {nzDefault && (
-                  <span className="shrink-0 text-[10px] font-semibold text-[#004a99]">
-                    Domyślna
+                <span className="truncate">Stacja transformatorowa NZ</span>
+                {nzDefaultFavorite && (
+                  <span
+                    title={`Domyślna NZ: ${nzDefaultFavorite.name}`}
+                    className="max-w-[96px] shrink-0 truncate text-[10px] font-semibold text-[#004a99]"
+                  >
+                    ★ {nzDefaultFavorite.name}
                   </span>
                 )}
               </button>
@@ -164,10 +176,13 @@ export default function OffersSidebar({
                 }}
                 className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm text-slate-800 hover:bg-slate-50"
               >
-                <span>Stacja transformatorowa BEK</span>
-                {bekDefault && (
-                  <span className="shrink-0 text-[10px] font-semibold text-[#004a99]">
-                    Domyślna
+                <span className="truncate">Stacja transformatorowa BEK</span>
+                {bekDefaultFavorite && (
+                  <span
+                    title={`Domyślna BEK: ${bekDefaultFavorite.name}`}
+                    className="max-w-[96px] shrink-0 truncate text-[10px] font-semibold text-[#004a99]"
+                  >
+                    ★ {bekDefaultFavorite.name}
                   </span>
                 )}
               </button>
@@ -180,12 +195,43 @@ export default function OffersSidebar({
                 className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm text-slate-800 hover:bg-slate-50"
               >
                 <span>Komponenty i osprzęt SN/nN</span>
-                {compDefault && (
-                  <span className="shrink-0 text-[10px] font-semibold text-[#004a99]">
-                    Domyślna
-                  </span>
-                )}
               </button>
+
+              {favorites.length > 0 && (
+                <>
+                  <div className="my-1 border-t border-slate-100" />
+                  <div className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    Z ulubionych (NZ / BEK)
+                  </div>
+                  <div className="max-h-48 overflow-y-auto">
+                    {favorites.map((fav) => (
+                      <button
+                        key={fav.id}
+                        type="button"
+                        onClick={() => {
+                          setNewMenuOpen(false);
+                          onCreateOffer(
+                            fav.stationType === 'BEK' ? 'stacja_bek' : 'stacja_nz',
+                            undefined,
+                            fav.id
+                          );
+                        }}
+                        className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs text-slate-800 hover:bg-slate-50"
+                      >
+                        <span className="truncate">
+                          <span className="mr-1.5 font-mono text-[10px] font-bold text-[#004a99]">
+                            [{fav.stationType}]
+                          </span>
+                          {fav.name}
+                        </span>
+                        {fav.isDefault && (
+                          <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-500" />
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
 
               {templateKeys.length > 0 && (
                 <>
@@ -334,6 +380,20 @@ export default function OffersSidebar({
 
       {/* Bottom utilities */}
       <div className="border-t border-slate-200 bg-slate-50/70 p-3 space-y-2">
+        <button
+          type="button"
+          onClick={onOpenFavorites}
+          className="flex w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:border-slate-300 hover:bg-slate-50 transition-colors"
+        >
+          <span className="inline-flex items-center gap-2">
+            <Star className="h-3.5 w-3.5 text-[#004a99]" />
+            <span>Ulubione stacje NZ / BEK</span>
+          </span>
+          <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 tabular-nums">
+            {favorites.length}
+          </span>
+        </button>
+
         <button
           type="button"
           onClick={onOpenClientsDatabase}

@@ -113,8 +113,8 @@ export default function StorageBackupModal({
     const ok = await confirm({
       title: 'Przywrócić bazy z kopii zapasowej?',
       message: includeOffersOnRestore
-        ? 'Z pliku kopii zostaną przywrócone: słowniki, klienci, osoby autoryzujące, szablony oraz oferty. Obecne dane w tych plikach zostaną zastąpione.'
-        : 'Z pliku kopii zostaną przywrócone: słowniki, klienci, osoby autoryzujące oraz szablony. Istniejące oferty pozostaną bez zmian.',
+        ? 'Z pliku kopii zostaną przywrócone: słowniki, klienci, osoby autoryzujące, ulubione stacje, szablony oraz oferty. Obecne dane w tych plikach zostaną zastąpione.'
+        : 'Z pliku kopii zostaną przywrócone: słowniki, klienci, osoby autoryzujące, ulubione stacje oraz szablony. Istniejące oferty pozostaną bez zmian.',
       danger: true,
       confirmLabel: 'Przywróć bazy',
     });
@@ -152,7 +152,7 @@ export default function StorageBackupModal({
                 Lokalizacja plików baz danych i kopia zapasowa
               </h2>
               <p className="text-xs text-slate-500">
-                Oddzielone pliki słowników, klientów, osób autoryzujących, szablonów oraz ofert na serwerze.
+                Oddzielone pliki słowników, klientów, osób autoryzujących, ulubionych stacji, szablonów oraz ofert na serwerze.
               </p>
             </div>
           </div>

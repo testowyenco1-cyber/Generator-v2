@@ -23,14 +23,17 @@ import {
   syncDocumentWithOffer,
 } from './domain/documentGenerator';
 import {
-  prepareOfferAsDefaultTemplate,
-  resolveDefaultOfferTemplate,
-} from './domain/defaults';
+  buildStationFromDefaultsOrFavorite,
+  instantiateStationFromFavorite,
+} from './domain/favorites';
 import { createDefaultUnifiedOffer, makeId, migrateLegacyOffer } from './domain/migration';
 import { getHighestOfferNumber, generateNextOfferNumber } from './domain/numbering';
 import {
   AuthorizerRecord,
   ClientRecord,
+  FavoriteStationType,
+  StationFavorite,
+  StationItem,
   StationTemplateType,
   StorageInfoResponse,
   UnifiedOffer,
@@ -40,20 +43,24 @@ import { validateOfferForExport } from './domain/validation';
 import {
   deleteAuthorizer as apiDeleteAuthorizer,
   deleteClient as apiDeleteClient,
+  deleteFavorite as apiDeleteFavorite,
   deleteOffer as apiDeleteOffer,
   deleteTemplate as apiDeleteTemplate,
   enhanceTextWithAI,
   fetchAuthorizers,
   fetchClients,
   fetchConstants,
+  fetchFavorites,
   fetchOffers,
   fetchStorageInfo,
   fetchTemplates,
   saveAuthorizer as apiSaveAuthorizer,
   saveClient as apiSaveClient,
   saveConstants,
+  saveFavorite as apiSaveFavorite,
   saveOffer as apiSaveOffer,
   saveTemplate,
+  updateFavorite as apiUpdateFavorite,
 } from './services/api';
 import { exportOfferToDocx } from './exporters/docxExporter';
 import { buildOfferPdf, exportOfferToPdf } from './exporters/pdfExporter';
@@ -66,7 +73,7 @@ import A4PaginatorView from './components/document/A4PaginatorView';
 import ConstantDataEditor from './components/ConstantDataEditor';
 import ClientsDatabaseModal from './components/ClientsDatabaseModal';
 import AuthorizersDatabaseModal from './components/AuthorizersDatabaseModal';
-import SaveDefaultOfferModal from './components/SaveDefaultOfferModal';
+import FavoritesModal from './components/FavoritesModal';
 import StorageBackupModal from './components/StorageBackupModal';
 import ValidationExportModal from './components/ValidationExportModal';
 import PdfPreviewModal from './components/PdfPreviewModal';
@@ -80,6 +87,7 @@ function AppWorkspace() {
   const [templates, setTemplates] = useState<Record<string, UnifiedOffer>>({});
   const [clients, setClients] = useState<ClientRecord[]>([]);
   const [authorizers, setAuthorizers] = useState<AuthorizerRecord[]>([]);
+  const [favorites, setFavorites] = useState<StationFavorite[]>([]);
   const [storageInfo, setStorageInfo] = useState<StorageInfoResponse | null>(null);
   const [loadingStorageInfo, setLoadingStorageInfo] = useState(false);
   const [conflictedBlockIds, setConflictedBlockIds] = useState<string[]>([]);
@@ -87,12 +95,11 @@ function AppWorkspace() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [savingDefault, setSavingDefault] = useState(false);
   const [showDictionaries, setShowDictionaries] = useState(false);
   const [showClientsModal, setShowClientsModal] = useState(false);
   const [showAuthorizersModal, setShowAuthorizersModal] = useState(false);
   const [showStorageModal, setShowStorageModal] = useState(false);
-  const [showSaveDefaultModal, setShowSaveDefaultModal] = useState(false);
+  const [favoritesModalMode, setFavoritesModalMode] = useState<'save' | 'manage' | null>(null);
   const [showValidationModal, setShowValidationModal] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState(false);
   const [pdfPreviewState, setPdfPreviewState] = useState<{
@@ -127,6 +134,7 @@ function AppWorkspace() {
         loadedTemplates,
         loadedClients,
         loadedAuthorizers,
+        loadedFavorites,
         loadedStorageInfo,
       ] = await Promise.all([
         fetchOffers(),
@@ -134,6 +142,7 @@ function AppWorkspace() {
         fetchTemplates(),
         fetchClients().catch(() => []),
         fetchAuthorizers().catch(() => []),
+        fetchFavorites().catch(() => []),
         fetchStorageInfo().catch(() => null),
       ]);
 
@@ -141,6 +150,7 @@ function AppWorkspace() {
       setTemplates(loadedTemplates);
       setClients(loadedClients);
       setAuthorizers(loadedAuthorizers);
+      setFavorites(loadedFavorites);
       setStorageInfo(loadedStorageInfo);
 
       if (loadedOffers.length > 0) {
@@ -155,7 +165,10 @@ function AppWorkspace() {
             : matchingOffer.stations[0]?.id || '';
         });
       } else {
-        const starter = syncDocumentWithOffer(createDefaultUnifiedOffer('stacja_nz')).offer;
+        const starterBuilt = buildStationFromDefaultsOrFavorite('stacja_nz', 0, loadedFavorites);
+        const starter = syncDocumentWithOffer(
+          createDefaultUnifiedOffer('stacja_nz', undefined, null, starterBuilt.station)
+        ).offer;
         setOffers([starter]);
         setSelectedOfferId(starter.id);
         setActiveStationId(starter.stations[0]?.id || '');
@@ -231,11 +244,19 @@ function AppWorkspace() {
     setConflictedBlockIds([]);
   };
 
-  const handleCreateOffer = (type: StationTemplateType, templateKey?: string) => {
+  const handleCreateOffer = (
+    type: StationTemplateType,
+    templateKey?: string,
+    explicitFavoriteId?: string
+  ) => {
     const highest = getHighestOfferNumber(offers);
-    const resolvedDefault = !templateKey ? resolveDefaultOfferTemplate(templates, type) : null;
-    const tpl = templateKey ? templates[templateKey] : resolvedDefault?.template || null;
-    const rawNew = createDefaultUnifiedOffer(type, highest, tpl);
+    const tpl = templateKey ? templates[templateKey] : null;
+    const built = !tpl
+      ? buildStationFromDefaultsOrFavorite(type, 0, favorites, {
+          favoriteId: explicitFavoriteId,
+        })
+      : null;
+    const rawNew = createDefaultUnifiedOffer(type, highest, tpl, built?.station || null);
     const synced = syncDocumentWithOffer(rawNew).offer;
     setOffers((prev) => [synced, ...prev]);
     setSelectedOfferId(synced.id);
@@ -243,8 +264,8 @@ function AppWorkspace() {
     setConflictedBlockIds([]);
     setDirtyOfferIds((prev) => new Set(prev).add(synced.id));
     toast(
-      resolvedDefault
-        ? `Utworzono nową ofertę ${synced.numer_oferty} na bazie oferty domyślnej.`
+      built?.usedFavorite
+        ? `Utworzono nową ofertę ${synced.numer_oferty} na bazie ulubionej „${built.usedFavorite.name}”.`
         : `Utworzono nową ofertę ${synced.numer_oferty}.`,
       'success'
     );
@@ -515,29 +536,97 @@ function AppWorkspace() {
     }
   }, [activeOffer, authorizers, toast]);
 
-  const handleSaveDefaultOffer = async (targetKey: string, scopeLabel: string) => {
-    if (!activeOffer) return;
-    setSavingDefault(true);
-    try {
-      const prepared = prepareOfferAsDefaultTemplate(activeOffer);
-      const updated = await saveTemplate(targetKey, prepared);
-      setTemplates(updated);
-      toast(`Zapisano bieżącą ofertę jako domyślną (${scopeLabel}).`, 'success');
-    } catch (err: any) {
-      toast(err?.message || 'Nie udało się zapisać oferty domyślnej.', 'error');
-    } finally {
-      setSavingDefault(false);
-    }
+  const handleSaveFavorite = async (payload: {
+    id?: string;
+    name: string;
+    stationType: FavoriteStationType;
+    isDefault: boolean;
+    description?: string;
+    station: StationItem;
+  }): Promise<StationFavorite> => {
+    const res = await apiSaveFavorite(payload);
+    setFavorites(res.favorites);
+    toast(
+      `Zapisano ulubioną „${res.favorite.name}” (${res.favorite.stationType}).`,
+      'success'
+    );
+    return res.favorite;
   };
 
-  const handleResetDefaultOffer = async (targetKey: string) => {
-    try {
-      const next = await apiDeleteTemplate(targetKey);
-      setTemplates(next);
-      toast('Usunięto zapisany wzór oferty domyślnej.', 'info');
-    } catch (err: any) {
-      toast(err?.message || 'Nie udało się usunąć wzoru domyślnego.', 'error');
+  const handleUpdateFavorite = async (
+    id: string,
+    patch: Partial<{
+      name: string;
+      stationType: FavoriteStationType;
+      isDefault: boolean;
+      description: string;
+      station: StationItem;
+    }>
+  ): Promise<StationFavorite> => {
+    const res = await apiUpdateFavorite(id, patch);
+    setFavorites(res.favorites);
+    toast(`Zaktualizowano ulubioną „${res.favorite.name}”.`, 'success');
+    return res.favorite;
+  };
+
+  const handleDeleteFavorite = async (id: string): Promise<void> => {
+    const next = await apiDeleteFavorite(id);
+    setFavorites(next);
+    toast('Usunięto ulubioną konfigurację.', 'info');
+  };
+
+  const handleInsertFavoriteAsNewStation = (favorite: StationFavorite) => {
+    if (!activeOffer) return;
+    const existingNames = (activeOffer.stations || []).map((s) => s.post_temat);
+    const clonedStation = instantiateStationFromFavorite(
+      favorite,
+      (activeOffer.stations || []).length,
+      { existingPostTemats: existingNames }
+    );
+    handleStructuredOfferChange({
+      ...activeOffer,
+      stations: [...(activeOffer.stations || []), clonedStation],
+    });
+    setActiveStationId(clonedStation.id);
+    toast(
+      `Dodano nową pozycję na bazie ulubionej „${favorite.name}”.`,
+      'success'
+    );
+  };
+
+  const handleLoadFavoriteIntoActiveStation = (favorite: StationFavorite) => {
+    if (!activeOffer) return;
+    const stations = activeOffer.stations || [];
+    const targetIdx = Math.max(
+      0,
+      stations.findIndex((s) => s.id === activeStationId)
+    );
+    const targetStation = stations[targetIdx];
+    if (!targetStation) {
+      handleInsertFavoriteAsNewStation(favorite);
+      return;
     }
+    const existingNames = stations
+      .filter((s) => s.id !== targetStation.id)
+      .map((s) => s.post_temat);
+    const clonedStation = instantiateStationFromFavorite(favorite, targetIdx, {
+      preserveId: targetStation.id,
+      existingPostTemats: existingNames,
+    });
+    const nextStations = stations.map((s, idx) => (idx === targetIdx ? clonedStation : s));
+    handleStructuredOfferChange({
+      ...activeOffer,
+      stations: nextStations,
+    });
+    toast(
+      `Wczytano wzorzec „${favorite.name}” do aktywnej pozycji (niezależna kopia).`,
+      'success'
+    );
+  };
+
+  const handleCreateOfferFromFavorite = (favorite: StationFavorite) => {
+    const offerType = favorite.stationType === 'BEK' ? 'stacja_bek' : 'stacja_nz';
+    handleCreateOffer(offerType, undefined, favorite.id);
   };
 
   const handleAiEnhance = async (
@@ -727,11 +816,13 @@ function AppWorkspace() {
           offers={offers}
           selectedOfferId={activeOffer?.id || ''}
           templates={templates}
+          favorites={favorites}
           onSelectOffer={handleSelectOffer}
           onCreateOffer={handleCreateOffer}
           onDuplicateOffer={handleDuplicateOffer}
           onDeleteOffer={handleDeleteOffer}
           onImportOffers={handleImportOffers}
+          onOpenFavorites={() => setFavoritesModalMode('manage')}
           onOpenDictionaries={() => setShowDictionaries(true)}
           onOpenClientsDatabase={() => setShowClientsModal(true)}
           onOpenAuthorizersDatabase={() => setShowAuthorizersModal(true)}
@@ -826,11 +917,11 @@ function AppWorkspace() {
               {activeOffer && workMode !== 'table' && (
                 <button
                   type="button"
-                  onClick={() => setShowSaveDefaultModal(true)}
+                  onClick={() => setFavoritesModalMode('save')}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[#004a99]/30 bg-blue-50/70 px-2.5 py-1.5 text-xs font-semibold text-[#004a99] hover:bg-blue-100 transition-colors whitespace-nowrap"
                 >
                   <Star className="h-3.5 w-3.5" />
-                  <span>Zapisz jako domyślną</span>
+                  <span>Zapisz ulubioną</span>
                 </button>
               )}
 
@@ -889,6 +980,7 @@ function AppWorkspace() {
                         offer={activeOffer}
                         constants={constants}
                         clients={clients}
+                        favorites={favorites}
                         onChangeOffer={handleStructuredOfferChange}
                         onOpenDetailedStation={(stationId) => {
                           setActiveStationId(stationId);
@@ -896,7 +988,9 @@ function AppWorkspace() {
                         }}
                         onOpenClientsDatabase={() => setShowClientsModal(true)}
                         onApplyClientToOffer={handleApplyClientToOffer}
-                        onOpenSaveDefaultModal={() => setShowSaveDefaultModal(true)}
+                        onOpenSaveFavoriteModal={() => setFavoritesModalMode('save')}
+                        onOpenManageFavoritesModal={() => setFavoritesModalMode('manage')}
+                        onInsertFavoriteStation={handleInsertFavoriteAsNewStation}
                       />
                     ) : (
                       <DetailedModeEditor
@@ -906,10 +1000,13 @@ function AppWorkspace() {
                         constants={constants}
                         clients={clients}
                         authorizers={authorizers}
+                        favorites={favorites}
                         onAddConstant={handleAddConstant}
                         onChangeOffer={handleStructuredOfferChange}
                         onSaveAsTemplate={handleSaveAsTemplate}
-                        onOpenSaveDefaultModal={() => setShowSaveDefaultModal(true)}
+                        onOpenSaveFavoriteModal={() => setFavoritesModalMode('save')}
+                        onOpenManageFavoritesModal={() => setFavoritesModalMode('manage')}
+                        onInsertFavoriteStation={handleInsertFavoriteAsNewStation}
                         onApplyClientToOffer={handleApplyClientToOffer}
                         onSaveClientFromOffer={handleSaveActiveOfferClientToDb}
                         onOpenClientsDatabase={() => setShowClientsModal(true)}
@@ -1014,15 +1111,23 @@ function AppWorkspace() {
         />
       )}
 
-      {/* Save Offer as Default Modal */}
-      {showSaveDefaultModal && activeOffer && (
-        <SaveDefaultOfferModal
+      {/* Station Favorites Modal (NZ / BEK) */}
+      {favoritesModalMode && (
+        <FavoritesModal
+          initialMode={favoritesModalMode}
           activeOffer={activeOffer}
-          templates={templates}
-          saving={savingDefault}
-          onSaveDefault={handleSaveDefaultOffer}
-          onResetDefault={handleResetDefaultOffer}
-          onClose={() => setShowSaveDefaultModal(false)}
+          activeStationId={activeStationId}
+          favorites={favorites}
+          constants={constants}
+          storagePath={storageInfo?.files.find((f) => f.key === 'favorites')?.relativePath}
+          onAddConstant={handleAddConstant}
+          onSaveFavorite={handleSaveFavorite}
+          onUpdateFavorite={handleUpdateFavorite}
+          onDeleteFavorite={handleDeleteFavorite}
+          onInsertFavoriteAsNewStation={handleInsertFavoriteAsNewStation}
+          onLoadFavoriteIntoActiveStation={handleLoadFavoriteIntoActiveStation}
+          onCreateOfferFromFavorite={handleCreateOfferFromFavorite}
+          onClose={() => setFavoritesModalMode(null)}
         />
       )}
 

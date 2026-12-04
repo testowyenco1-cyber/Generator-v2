@@ -4,15 +4,18 @@
  */
 
 import React, { useState } from 'react';
-import { Copy, Plus, Trash2 } from 'lucide-react';
+import { Copy, Plus, Star, Trash2 } from 'lucide-react';
 import { ConstantLists } from '../../domain/constants';
+import { buildStationFromDefaultsOrFavorite } from '../../domain/favorites';
 import {
   AuthorizerRecord,
   ClientRecord,
+  StationFavorite,
   StationItem,
+  StationTemplateType,
   UnifiedOffer,
 } from '../../domain/types';
-import { createDefaultStation, makeId } from '../../domain/migration';
+import { makeId } from '../../domain/migration';
 import { useDialog } from '../ui/DialogProvider';
 import GeneralClientSection from './detailed/GeneralClientSection';
 import BuildingSection from './detailed/BuildingSection';
@@ -28,10 +31,13 @@ interface DetailedModeEditorProps {
   constants: ConstantLists;
   clients: ClientRecord[];
   authorizers: AuthorizerRecord[];
+  favorites: StationFavorite[];
   onAddConstant: (listKey: keyof ConstantLists, val: string) => void;
   onChangeOffer: (next: UnifiedOffer) => void;
   onSaveAsTemplate: () => void;
-  onOpenSaveDefaultModal: () => void;
+  onOpenSaveFavoriteModal: () => void;
+  onOpenManageFavoritesModal: () => void;
+  onInsertFavoriteStation: (favorite: StationFavorite) => void;
   onApplyClientToOffer: (client: ClientRecord) => void;
   onSaveClientFromOffer: () => void;
   onOpenClientsDatabase: () => void;
@@ -50,10 +56,13 @@ export default function DetailedModeEditor({
   constants,
   clients,
   authorizers,
+  favorites,
   onAddConstant,
   onChangeOffer,
   onSaveAsTemplate,
-  onOpenSaveDefaultModal,
+  onOpenSaveFavoriteModal,
+  onOpenManageFavoritesModal,
+  onInsertFavoriteStation,
   onApplyClientToOffer,
   onSaveClientFromOffer,
   onOpenClientsDatabase,
@@ -76,14 +85,26 @@ export default function DetailedModeEditor({
     });
   };
 
-  const handleAddStation = () => {
-    const newSt = createDefaultStation(offer.offer_type, stations.length);
+  const handleAddStation = (requestedType?: StationTemplateType) => {
+    const inferredType =
+      requestedType || activeStation?.offer_type || offer.offer_type || 'stacja_nz';
+    const { station: newSt, usedFavorite } = buildStationFromDefaultsOrFavorite(
+      inferredType,
+      stations.length,
+      favorites,
+      { existingPostTemats: stations.map((s) => s.post_temat) }
+    );
     onChangeOffer({
       ...offer,
       stations: [...stations, newSt],
     });
     onSelectStation(newSt.id);
-    toast(`Dodano pozycję "${newSt.post_temat}".`, 'success');
+    toast(
+      usedFavorite
+        ? `Dodano pozycję „${newSt.post_temat}” z domyślnej ulubionej „${usedFavorite.name}”.`
+        : `Dodano pozycję "${newSt.post_temat}".`,
+      'success'
+    );
   };
 
   const handleCloneStation = () => {
@@ -159,11 +180,46 @@ export default function DetailedModeEditor({
               })}
               <button
                 type="button"
-                onClick={handleAddStation}
-                className="inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-[#004a99] hover:text-[#004a99] whitespace-nowrap"
+                onClick={() => handleAddStation('stacja_nz')}
+                className="inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-[#004a99] hover:text-[#004a99] whitespace-nowrap"
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>Dodaj pozycję</span>
+                <span>Dodaj NZ</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleAddStation('stacja_bek')}
+                className="inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-[#004a99] hover:text-[#004a99] whitespace-nowrap"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Dodaj BEK</span>
+              </button>
+              {favorites.length > 0 && (
+                <select
+                  aria-label="Wstaw pozycję z ulubionych"
+                  value=""
+                  onChange={(e) => {
+                    const found = favorites.find((f) => f.id === e.target.value);
+                    if (found) onInsertFavoriteStation(found);
+                  }}
+                  className="max-w-[170px] rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs font-medium text-slate-700 focus:border-[#004a99] focus:bg-white focus:outline-none"
+                >
+                  <option value="">Z ulubionych...</option>
+                  {favorites.map((fav) => (
+                    <option key={fav.id} value={fav.id}>
+                      [{fav.stationType}] {fav.name}
+                      {fav.isDefault ? ' ★' : ''}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                type="button"
+                onClick={onOpenManageFavoritesModal}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+              >
+                <Star className="h-3.5 w-3.5 text-[#004a99]" />
+                <span>Ulubione ({favorites.length})</span>
               </button>
             </div>
 
@@ -223,7 +279,7 @@ export default function DetailedModeEditor({
             authorizers={authorizers}
             onChangeOffer={onChangeOffer}
             onSaveAsTemplate={onSaveAsTemplate}
-            onOpenSaveDefaultModal={onOpenSaveDefaultModal}
+            onOpenSaveFavoriteModal={onOpenSaveFavoriteModal}
             onApplyClientToOffer={onApplyClientToOffer}
             onSaveClientFromOffer={onSaveClientFromOffer}
             onOpenClientsDatabase={onOpenClientsDatabase}

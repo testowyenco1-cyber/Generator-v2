@@ -336,8 +336,21 @@ export interface AuthorizerRecord {
   updatedAt?: string;
 }
 
+export type FavoriteStationType = 'NZ' | 'BEK';
+
+export interface StationFavorite {
+  id: string;
+  name: string;
+  stationType: FavoriteStationType;
+  isDefault: boolean;
+  description?: string;
+  station: StationItem;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface StorageFileEntry {
-  key: 'constants' | 'clients' | 'authorizers' | 'offers' | 'templates';
+  key: 'constants' | 'clients' | 'authorizers' | 'favorites' | 'offers' | 'templates';
   label: string;
   description: string;
   filePath: string;
@@ -363,6 +376,7 @@ export interface FullBackupPayload {
   constants: Record<string, string[]>;
   clients: ClientRecord[];
   authorizers: AuthorizerRecord[];
+  favorites?: StationFavorite[];
   templates: Record<string, UnifiedOffer>;
   offers: UnifiedOffer[];
 }

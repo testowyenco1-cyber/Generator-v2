@@ -14,7 +14,7 @@ interface GeneralClientSectionProps {
   authorizers: AuthorizerRecord[];
   onChangeOffer: (next: UnifiedOffer) => void;
   onSaveAsTemplate: () => void;
-  onOpenSaveDefaultModal: () => void;
+  onOpenSaveFavoriteModal: () => void;
   onApplyClientToOffer: (client: ClientRecord) => void;
   onSaveClientFromOffer: () => void;
   onOpenClientsDatabase: () => void;
@@ -29,7 +29,7 @@ export default function GeneralClientSection({
   authorizers,
   onChangeOffer,
   onSaveAsTemplate,
-  onOpenSaveDefaultModal,
+  onOpenSaveFavoriteModal,
   onApplyClientToOffer,
   onSaveClientFromOffer,
   onOpenClientsDatabase,
@@ -46,11 +46,11 @@ export default function GeneralClientSection({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={onOpenSaveDefaultModal}
+              onClick={onOpenSaveFavoriteModal}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#004a99]/30 bg-blue-50/70 px-3 py-1.5 text-xs font-semibold text-[#004a99] hover:bg-blue-100 transition-colors"
             >
               <Star className="h-3.5 w-3.5" />
-              <span>Zapisz jako domyślną</span>
+              <span>Zapisz ulubioną</span>
             </button>
             <button
               type="button"

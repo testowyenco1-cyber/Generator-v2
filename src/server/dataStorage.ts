@@ -6,6 +6,14 @@
 import fs from 'fs';
 import path from 'path';
 import { ConstantLists, DEFAULT_CONSTANT_LISTS } from '../domain/constants';
+import {
+  enforceSingleDefaultPerGroup,
+  migrateLegacyDefaultTemplatesToFavorites,
+  resolveStationFavoriteGroup,
+  sanitizeStationForFavorite,
+  sortFavoritesList,
+} from '../domain/favorites';
+import { FavoriteStationType, StationFavorite } from '../domain/types';
 import { INITIAL_SAMPLE_OFFERS } from './initialSeed';
 
 export interface StoragePaths {
@@ -17,19 +25,21 @@ export interface StoragePaths {
   constantsFile: string;
   clientsFile: string;
   authorizersFile: string;
+  favoritesFile: string;
   offersFile: string;
   templatesFile: string;
   legacyFiles: {
     constants: string;
     clients: string;
     authorizers: string;
+    favorites: string;
     offers: string;
     templates: string;
   };
 }
 
 export interface StorageFileEntry {
-  key: 'constants' | 'clients' | 'authorizers' | 'offers' | 'templates';
+  key: 'constants' | 'clients' | 'authorizers' | 'favorites' | 'offers' | 'templates';
   label: string;
   description: string;
   filePath: string;
@@ -81,12 +91,14 @@ export function resolveStoragePaths(options?: {
     constantsFile: path.join(databasesDir, 'slowniki.json'),
     clientsFile: path.join(databasesDir, 'klienci.json'),
     authorizersFile: path.join(databasesDir, 'osoby-autoryzujace.json'),
+    favoritesFile: path.join(databasesDir, 'ulubione.json'),
     offersFile: path.join(offersDir, 'oferty.json'),
     templatesFile: path.join(offersDir, 'szablony.json'),
     legacyFiles: {
       constants: path.join(appRoot, 'constants.json'),
       clients: path.join(appRoot, 'clients.json'),
       authorizers: path.join(appRoot, 'authorizers.json'),
+      favorites: path.join(appRoot, 'favorites.json'),
       offers: path.join(appRoot, 'offers.json'),
       templates: path.join(appRoot, 'templates.json'),
     },
@@ -280,6 +292,17 @@ export function ensureStorageInitialized(paths: StoragePaths): void {
       : buildSeedAuthorizersFromOffers(currentOffers);
     writeJsonFileAtomic(paths.authorizersFile, seededAuthorizers);
   }
+
+  // 6. Station favorites (Baza ulubionych konfiguracji NZ / BEK)
+  if (!fs.existsSync(paths.favoritesFile)) {
+    const legacyFavorites = fs.existsSync(paths.legacyFiles.favorites)
+      ? readJsonFile<unknown>(paths.legacyFiles.favorites, null)
+      : null;
+    const initialFavorites = Array.isArray(legacyFavorites)
+      ? normalizeFavoritesCollection(legacyFavorites)
+      : migrateLegacyDefaultTemplatesToFavorites(readTemplates(paths));
+    writeJsonFileAtomic(paths.favoritesFile, initialFavorites);
+  }
 }
 
 export function readOffers(paths: StoragePaths): any[] {
@@ -334,6 +357,191 @@ export function writeAuthorizers(paths: StoragePaths, authorizers: any[]): boole
   return writeJsonFileAtomic(paths.authorizersFile, sortAuthorizersAlphabetically(authorizers));
 }
 
+export function sanitizeFavoriteRecord(raw: unknown): StationFavorite | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const src = raw as Record<string, unknown>;
+  const name = typeof src.name === 'string' ? src.name.trim().slice(0, 160) : '';
+  if (!name) return null;
+
+  const rawStation = src.station;
+  if (!rawStation || typeof rawStation !== 'object' || Array.isArray(rawStation)) {
+    return null;
+  }
+
+  const rawType = typeof src.stationType === 'string' ? src.stationType.trim().toUpperCase() : '';
+  const stationType: FavoriteStationType =
+    rawType === 'BEK' || rawType === 'NZ'
+      ? (rawType as FavoriteStationType)
+      : resolveStationFavoriteGroup(rawStation as any);
+
+  const now = new Date().toISOString();
+  const id =
+    typeof src.id === 'string' && src.id.trim()
+      ? src.id.trim().slice(0, 100)
+      : `fav-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+  const description =
+    typeof src.description === 'string' ? src.description.trim().slice(0, 500) : '';
+
+  return {
+    id,
+    name,
+    stationType,
+    isDefault: Boolean(src.isDefault),
+    ...(description ? { description } : {}),
+    station: sanitizeStationForFavorite(rawStation as any, stationType),
+    createdAt: typeof src.createdAt === 'string' && src.createdAt.trim() ? src.createdAt : now,
+    updatedAt: typeof src.updatedAt === 'string' && src.updatedAt.trim() ? src.updatedAt : now,
+  };
+}
+
+export function normalizeFavoritesCollection(rawList: unknown[]): StationFavorite[] {
+  const seenIds = new Set<string>();
+  const defaultSeen: Record<FavoriteStationType, boolean> = { NZ: false, BEK: false };
+  const cleaned: StationFavorite[] = [];
+
+  for (const item of rawList) {
+    const rec = sanitizeFavoriteRecord(item);
+    if (!rec || seenIds.has(rec.id)) continue;
+    seenIds.add(rec.id);
+    let isDefault = rec.isDefault;
+    if (isDefault) {
+      if (defaultSeen[rec.stationType]) {
+        isDefault = false;
+      } else {
+        defaultSeen[rec.stationType] = true;
+      }
+    }
+    cleaned.push({ ...rec, isDefault });
+  }
+
+  return sortFavoritesList(cleaned);
+}
+
+export function readFavorites(paths: StoragePaths): StationFavorite[] {
+  const parsed = readJsonFile<unknown>(paths.favoritesFile, []);
+  return normalizeFavoritesCollection(Array.isArray(parsed) ? parsed : []);
+}
+
+export function writeFavorites(paths: StoragePaths, favorites: StationFavorite[]): boolean {
+  return writeJsonFileAtomic(paths.favoritesFile, normalizeFavoritesCollection(favorites));
+}
+
+export function upsertFavoriteRecord(
+  paths: StoragePaths,
+  rawPayload: unknown
+): { favorite: StationFavorite; favorites: StationFavorite[] } {
+  const sanitized = sanitizeFavoriteRecord(rawPayload);
+  if (!sanitized) {
+    throw new Error('Nazwa ulubionej oraz konfiguracja stacji są wymagane.');
+  }
+
+  const now = new Date().toISOString();
+  const current = readFavorites(paths);
+  const existingIdx = current.findIndex((f) => f.id === sanitized.id);
+  const record: StationFavorite = {
+    ...sanitized,
+    createdAt: existingIdx >= 0 ? current[existingIdx].createdAt || now : now,
+    updatedAt: now,
+  };
+
+  let next = [...current];
+  if (existingIdx >= 0) {
+    next[existingIdx] = record;
+  } else {
+    next.push(record);
+  }
+
+  next = enforceSingleDefaultPerGroup(next, record.id, record.stationType, record.isDefault);
+  const sorted = sortFavoritesList(next);
+  if (!writeFavorites(paths, sorted)) {
+    throw new Error('Nie udało się zapisać ulubionej konfiguracji na serwerze.');
+  }
+  const savedFavorite = sorted.find((f) => f.id === record.id) || record;
+  return { favorite: savedFavorite, favorites: sorted };
+}
+
+export function patchFavoriteRecord(
+  paths: StoragePaths,
+  id: string,
+  rawPatch: unknown
+): { favorite: StationFavorite; favorites: StationFavorite[] } | null {
+  if (!rawPatch || typeof rawPatch !== 'object' || Array.isArray(rawPatch)) {
+    throw new Error('Nieprawidłowe dane aktualizacji ulubionej.');
+  }
+  const current = readFavorites(paths);
+  const existingIdx = current.findIndex((f) => f.id === id);
+  if (existingIdx < 0) return null;
+
+  const existing = current[existingIdx];
+  const patch = rawPatch as Record<string, unknown>;
+
+  const nextName =
+    patch.name !== undefined
+      ? typeof patch.name === 'string'
+        ? patch.name.trim().slice(0, 160)
+        : ''
+      : existing.name;
+  if (!nextName) {
+    throw new Error('Nazwa ulubionej konfiguracji nie może być pusta.');
+  }
+
+  const rawType =
+    typeof patch.stationType === 'string' ? patch.stationType.trim().toUpperCase() : '';
+  const nextType: FavoriteStationType =
+    rawType === 'BEK' || rawType === 'NZ'
+      ? (rawType as FavoriteStationType)
+      : existing.stationType;
+
+  const nextDescription =
+    patch.description !== undefined
+      ? typeof patch.description === 'string'
+        ? patch.description.trim().slice(0, 500)
+        : ''
+      : existing.description || '';
+
+  const nextStationRaw =
+    patch.station && typeof patch.station === 'object' && !Array.isArray(patch.station)
+      ? patch.station
+      : existing.station;
+
+  const nextIsDefault =
+    patch.isDefault !== undefined ? Boolean(patch.isDefault) : existing.isDefault;
+
+  const updated: StationFavorite = {
+    id: existing.id,
+    name: nextName,
+    stationType: nextType,
+    isDefault: nextIsDefault,
+    ...(nextDescription ? { description: nextDescription } : {}),
+    station: sanitizeStationForFavorite(nextStationRaw as any, nextType),
+    createdAt: existing.createdAt,
+    updatedAt: new Date().toISOString(),
+  };
+
+  let next = current.map((f) => (f.id === id ? updated : f));
+  next = enforceSingleDefaultPerGroup(next, updated.id, updated.stationType, updated.isDefault);
+  const sorted = sortFavoritesList(next);
+  if (!writeFavorites(paths, sorted)) {
+    throw new Error('Nie udało się zaktualizować ulubionej konfiguracji na serwerze.');
+  }
+  const savedFavorite = sorted.find((f) => f.id === updated.id) || updated;
+  return { favorite: savedFavorite, favorites: sorted };
+}
+
+export function deleteFavoriteRecord(
+  paths: StoragePaths,
+  id: string
+): StationFavorite[] | null {
+  const current = readFavorites(paths);
+  const filtered = current.filter((f) => f.id !== id);
+  if (filtered.length === current.length) return null;
+  if (!writeFavorites(paths, filtered)) {
+    throw new Error('Nie udało się usunąć ulubionej konfiguracji.');
+  }
+  return sortFavoritesList(filtered);
+}
+
 function inspectFileEntry(
   paths: StoragePaths,
   key: StorageFileEntry['key'],
@@ -377,6 +585,7 @@ export function getStorageInfo(paths: StoragePaths): StorageInfoResponse {
   );
   const clients = readClients(paths);
   const authorizers = readAuthorizers(paths);
+  const favorites = readFavorites(paths);
   const offers = readOffers(paths);
   const templates = readTemplates(paths);
 
@@ -417,6 +626,14 @@ export function getStorageInfo(paths: StoragePaths): StorageInfoResponse {
       ),
       inspectFileEntry(
         paths,
+        'favorites',
+        'Ulubione konfiguracje stacji (NZ / BEK)',
+        'Zapisane wzorce stacji NZ i BEK oraz przypisane im konfiguracje domyślne.',
+        paths.favoritesFile,
+        favorites.length
+      ),
+      inspectFileEntry(
+        paths,
         'offers',
         'Baza ofert handlowych',
         'Wszystkie zapisane oferty wraz z konfiguracjami stacji i dokumentami.',
@@ -426,8 +643,8 @@ export function getStorageInfo(paths: StoragePaths): StorageInfoResponse {
       inspectFileEntry(
         paths,
         'templates',
-        'Wzory i oferty domyślne',
-        'Zapisane szablony ofert oraz konfiguracje domyślne („Zapisz jako domyślną”).',
+        'Wzory ofert ENCO',
+        'Zapisane pełne szablony dokumentów ofertowych.',
         paths.templatesFile,
         Object.keys(templates).length
       ),
@@ -441,6 +658,7 @@ export interface FullBackupPayload {
   constants: ConstantLists;
   clients: any[];
   authorizers: any[];
+  favorites: StationFavorite[];
   templates: Record<string, any>;
   offers: any[];
 }
@@ -452,6 +670,7 @@ export function exportFullBackup(paths: StoragePaths): FullBackupPayload {
     constants: readConstants(paths),
     clients: readClients(paths),
     authorizers: readAuthorizers(paths),
+    favorites: readFavorites(paths),
     templates: readTemplates(paths),
     offers: readOffers(paths),
   };
@@ -461,12 +680,18 @@ export function restoreFullBackup(
   paths: StoragePaths,
   payload: unknown,
   options?: { includeOffers?: boolean }
-): { restoredKeys: Array<'constants' | 'clients' | 'authorizers' | 'templates' | 'offers'> } {
+): {
+  restoredKeys: Array<
+    'constants' | 'clients' | 'authorizers' | 'favorites' | 'templates' | 'offers'
+  >;
+} {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     throw new Error('Nieprawidłowy format pliku kopii zapasowej JSON.');
   }
   const src = payload as Record<string, unknown>;
-  const restoredKeys: Array<'constants' | 'clients' | 'authorizers' | 'templates' | 'offers'> = [];
+  const restoredKeys: Array<
+    'constants' | 'clients' | 'authorizers' | 'favorites' | 'templates' | 'offers'
+  > = [];
 
   if (src.constants && typeof src.constants === 'object' && !Array.isArray(src.constants)) {
     if (!writeConstants(paths, sanitizeConstantsPayload(src.constants))) {
@@ -499,9 +724,17 @@ export function restoreFullBackup(
     restoredKeys.push('authorizers');
   }
 
+  if (Array.isArray(src.favorites)) {
+    const normalizedFavorites = normalizeFavoritesCollection(src.favorites);
+    if (!writeFavorites(paths, normalizedFavorites)) {
+      throw new Error('Nie udało się zapisać ulubionych konfiguracji.');
+    }
+    restoredKeys.push('favorites');
+  }
+
   if (src.templates && typeof src.templates === 'object' && !Array.isArray(src.templates)) {
     if (!writeTemplates(paths, src.templates as Record<string, any>)) {
-      throw new Error('Nie udało się zapisać wzorów i ofert domyślnych.');
+      throw new Error('Nie udało się zapisać wzorów ofert.');
     }
     restoredKeys.push('templates');
   }

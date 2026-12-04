@@ -7,11 +7,14 @@ import { ConstantLists } from '../domain/constants';
 import {
   AuthorizerRecord,
   ClientRecord,
+  FavoriteStationType,
   FullBackupPayload,
+  StationFavorite,
+  StationItem,
   StorageInfoResponse,
   UnifiedOffer,
 } from '../domain/types';
-import { migrateLegacyOffer } from '../domain/migration';
+import { migrateLegacyOffer, normalizeStationItem } from '../domain/migration';
 import { syncDocumentWithOffer } from '../domain/documentGenerator';
 
 async function parseJsonResponse<T>(res: Response): Promise<T> {
@@ -167,6 +170,75 @@ export async function deleteAuthorizer(id: string): Promise<AuthorizerRecord[]> 
   return Array.isArray(data.authorizers) ? data.authorizers : [];
 }
 
+function normalizeFavoriteFromServer(raw: StationFavorite): StationFavorite {
+  return {
+    ...raw,
+    station: normalizeStationItem(raw.station, null, 0),
+  };
+}
+
+export async function fetchFavorites(): Promise<StationFavorite[]> {
+  const res = await fetch('/api/favorites');
+  const raw = await parseJsonResponse<StationFavorite[]>(res);
+  return (Array.isArray(raw) ? raw : []).map(normalizeFavoriteFromServer);
+}
+
+export async function saveFavorite(payload: {
+  id?: string;
+  name: string;
+  stationType: FavoriteStationType;
+  isDefault: boolean;
+  description?: string;
+  station: StationItem;
+}): Promise<{ favorite: StationFavorite; favorites: StationFavorite[] }> {
+  const res = await fetch('/api/favorites', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonResponse<{
+    favorite: StationFavorite;
+    favorites: StationFavorite[];
+  }>(res);
+  return {
+    favorite: normalizeFavoriteFromServer(data.favorite),
+    favorites: (Array.isArray(data.favorites) ? data.favorites : []).map(normalizeFavoriteFromServer),
+  };
+}
+
+export async function updateFavorite(
+  id: string,
+  patch: Partial<{
+    name: string;
+    stationType: FavoriteStationType;
+    isDefault: boolean;
+    description: string;
+    station: StationItem;
+  }>
+): Promise<{ favorite: StationFavorite; favorites: StationFavorite[] }> {
+  const res = await fetch(`/api/favorites/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+  const data = await parseJsonResponse<{
+    favorite: StationFavorite;
+    favorites: StationFavorite[];
+  }>(res);
+  return {
+    favorite: normalizeFavoriteFromServer(data.favorite),
+    favorites: (Array.isArray(data.favorites) ? data.favorites : []).map(normalizeFavoriteFromServer),
+  };
+}
+
+export async function deleteFavorite(id: string): Promise<StationFavorite[]> {
+  const res = await fetch(`/api/favorites/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+  const data = await parseJsonResponse<{ favorites: StationFavorite[] }>(res);
+  return (Array.isArray(data.favorites) ? data.favorites : []).map(normalizeFavoriteFromServer);
+}
+
 export async function fetchStorageInfo(): Promise<StorageInfoResponse> {
   const res = await fetch('/api/storage-info');
   return parseJsonResponse<StorageInfoResponse>(res);
@@ -182,7 +254,9 @@ export async function restoreFullBackup(
   includeOffers = true
 ): Promise<{
   status: string;
-  restoredKeys: Array<'constants' | 'clients' | 'authorizers' | 'templates' | 'offers'>;
+  restoredKeys: Array<
+    'constants' | 'clients' | 'authorizers' | 'favorites' | 'templates' | 'offers'
+  >;
   storageInfo: StorageInfoResponse;
 }> {
   const res = await fetch('/api/backup/restore', {

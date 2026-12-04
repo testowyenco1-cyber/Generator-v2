@@ -6,9 +6,19 @@
 import React from 'react';
 import { ArrowRight, Copy, Plus, Star, Trash2, Users } from 'lucide-react';
 import { ConstantLists } from '../../domain/constants';
-import { ClientRecord, StationItem, StationTemplateType, UnifiedOffer } from '../../domain/types';
+import {
+  buildStationFromDefaultsOrFavorite,
+  resolveDefaultFavorite,
+} from '../../domain/favorites';
+import {
+  ClientRecord,
+  StationFavorite,
+  StationItem,
+  StationTemplateType,
+  UnifiedOffer,
+} from '../../domain/types';
 import { computeBruttoStringFromNetto, computeOfferTotals, formatPLN } from '../../domain/pricing';
-import { createDefaultStation, makeId } from '../../domain/migration';
+import { makeId } from '../../domain/migration';
 import { buildDefaultOfferSubjectLine } from '../../domain/documentGenerator';
 import {
   applyLvOutgoingVariant,
@@ -43,26 +53,34 @@ interface TableModeEditorProps {
   offer: UnifiedOffer;
   constants: ConstantLists;
   clients: ClientRecord[];
+  favorites: StationFavorite[];
   onChangeOffer: (next: UnifiedOffer) => void;
   onOpenDetailedStation: (stationId: string) => void;
   onOpenClientsDatabase: () => void;
   onApplyClientToOffer: (client: ClientRecord) => void;
-  onOpenSaveDefaultModal: () => void;
+  onOpenSaveFavoriteModal: () => void;
+  onOpenManageFavoritesModal: () => void;
+  onInsertFavoriteStation: (favorite: StationFavorite) => void;
 }
 
 export default function TableModeEditor({
   offer,
   constants,
   clients,
+  favorites,
   onChangeOffer,
   onOpenDetailedStation,
   onOpenClientsDatabase,
   onApplyClientToOffer,
-  onOpenSaveDefaultModal,
+  onOpenSaveFavoriteModal,
+  onOpenManageFavoritesModal,
+  onInsertFavoriteStation,
 }: TableModeEditorProps) {
   const { confirm, toast } = useDialog();
   const stations = offer.stations || [];
   const totals = computeOfferTotals(stations);
+  const nzDefaultFav = resolveDefaultFavorite(favorites, 'NZ');
+  const bekDefaultFav = resolveDefaultFavorite(favorites, 'BEK');
 
   const updateStation = (stationId: string, updater: (st: StationItem) => StationItem) => {
     const nextStations = stations.map((st) => (st.id === stationId ? updater(st) : st));
@@ -73,13 +91,23 @@ export default function TableModeEditor({
   };
 
   const handleAddStation = (type: StationTemplateType) => {
-    const newSt = createDefaultStation(type, stations.length);
+    const { station: newSt, usedFavorite } = buildStationFromDefaultsOrFavorite(
+      type,
+      stations.length,
+      favorites,
+      { existingPostTemats: stations.map((s) => s.post_temat) }
+    );
     const nextStations = [...stations, newSt];
     onChangeOffer({
       ...offer,
       stations: nextStations,
     });
-    toast(`Dodano nową pozycję: ${newSt.post_temat}`, 'success');
+    toast(
+      usedFavorite
+        ? `Dodano pozycję „${newSt.post_temat}” z domyślnej ulubionej „${usedFavorite.name}”.`
+        : `Dodano nową pozycję: ${newSt.post_temat}`,
+      'success'
+    );
   };
 
   const handleCopyStation = (st: StationItem) => {
@@ -135,15 +163,46 @@ export default function TableModeEditor({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={onOpenSaveDefaultModal}
+              onClick={onOpenSaveFavoriteModal}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#004a99]/30 bg-blue-50/70 px-3 py-1.5 text-xs font-semibold text-[#004a99] hover:bg-blue-100 transition-colors whitespace-nowrap"
             >
               <Star className="h-3.5 w-3.5" />
-              <span>Zapisz jako domyślną</span>
+              <span>Zapisz ulubioną</span>
             </button>
             <button
               type="button"
+              onClick={onOpenManageFavoritesModal}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap"
+            >
+              <span>Ulubione ({favorites.length})</span>
+            </button>
+            {favorites.length > 0 && (
+              <select
+                aria-label="Dodaj pozycję z ulubionych"
+                value=""
+                onChange={(e) => {
+                  const found = favorites.find((f) => f.id === e.target.value);
+                  if (found) onInsertFavoriteStation(found);
+                }}
+                className="max-w-[190px] rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-white focus:border-[#004a99] focus:bg-white focus:outline-none"
+              >
+                <option value="">Dodaj z ulubionych...</option>
+                {favorites.map((fav) => (
+                  <option key={fav.id} value={fav.id}>
+                    [{fav.stationType}] {fav.name}
+                    {fav.isDefault ? ' ★' : ''}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button
+              type="button"
               onClick={() => handleAddStation('stacja_nz')}
+              title={
+                nzDefaultFav
+                  ? `Użyje domyślnej ulubionej NZ: ${nzDefaultFav.name}`
+                  : 'Dodaj stację NZ'
+              }
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#004a99] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#003773] transition-colors whitespace-nowrap"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -152,6 +211,11 @@ export default function TableModeEditor({
             <button
               type="button"
               onClick={() => handleAddStation('stacja_bek')}
+              title={
+                bekDefaultFav
+                  ? `Użyje domyślnej ulubionej BEK: ${bekDefaultFav.name}`
+                  : 'Dodaj stację BEK'
+              }
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap"
             >
               <Plus className="h-3.5 w-3.5 text-[#004a99]" />
