@@ -95,6 +95,126 @@ export function formatMvTotalPolesLabel(totalCount: number): string {
   return pluralizePolishPoles(totalCount, 'pole', 'pola', 'pól');
 }
 
+export function isMvTransformerPole(pole: MvPole): boolean {
+  const name = (pole.nazwa || '').toLowerCase();
+  return name.includes('transformator');
+}
+
+export function countMvTransformerPoles(pola: MvPole[] | undefined | null): number {
+  return (pola || []).reduce((sum, pole) => {
+    if (!isMvTransformerPole(pole)) return sum;
+    return sum + (parsePoleCount(pole.ilosc) ?? 0);
+  }, 0);
+}
+
+export function countMvOtherCustomPoles(pola: MvPole[] | undefined | null): number {
+  return (pola || []).reduce((sum, pole) => {
+    if (isMvLinearPole(pole) || isMvTransformerPole(pole)) return sum;
+    return sum + (parsePoleCount(pole.ilosc) ?? 0);
+  }, 0);
+}
+
+const DEFAULT_MV_TRANSFORMER_EQUIPMENT =
+  'rozłącznik z uziemnikiem i bezpiecznikami, napęd ręczny, wskaźnik obecności napięcia, styki pomocnicze';
+
+/**
+ * Updates the count of MV linear poles in `sn.pola` and recalculates `ilosc_pol`
+ * preserving any existing suffix such as "-polowa".
+ */
+export function syncMvLinearPoleCount(
+  sn: MvSwitchgearSpec,
+  nextLinearRaw: string
+): MvSwitchgearSpec {
+  const parsed = parsePoleCount(nextLinearRaw);
+  const currentPola = Array.isArray(sn.pola) ? sn.pola : [];
+  if (parsed === null) {
+    return {
+      ...sn,
+      pol_liniowe: nextLinearRaw,
+    };
+  }
+
+  const target = Math.max(0, parsed);
+  const firstLinearIdx = currentPola.findIndex((p) => isMvLinearPole(p));
+
+  let nextPola: MvPole[];
+  if (firstLinearIdx >= 0) {
+    nextPola = currentPola.map((p, idx) => {
+      if (!isMvLinearPole(p)) return p;
+      return idx === firstLinearIdx ? { ...p, ilosc: String(target) } : { ...p, ilosc: '0' };
+    });
+  } else if (target > 0) {
+    nextPola = [
+      {
+        id: generateLocalId('sn-pole'),
+        nazwa: 'Pole liniowe',
+        ilosc: String(target),
+        wyposazenie: DEFAULT_MV_LINEAR_EQUIPMENT,
+      },
+      ...currentPola,
+    ];
+  } else {
+    nextPola = [...currentPola];
+  }
+
+  const nextTotal = countMvTotalPoles(nextPola);
+  return {
+    ...sn,
+    pol_liniowe: String(target),
+    ilosc_pol: formatMvTotalCountPreservingSuffix(nextTotal, sn.ilosc_pol),
+    pola: nextPola,
+  };
+}
+
+/**
+ * Updates the count of MV transformer poles in `sn.pola` and recalculates `ilosc_pol`
+ * preserving any existing suffix such as "-polowa".
+ */
+export function syncMvTransformerPoleCount(
+  sn: MvSwitchgearSpec,
+  nextTransformerRaw: string
+): MvSwitchgearSpec {
+  const parsed = parsePoleCount(nextTransformerRaw);
+  const currentPola = Array.isArray(sn.pola) ? sn.pola : [];
+  if (parsed === null) {
+    return {
+      ...sn,
+      pol_transformatorowe: nextTransformerRaw,
+    };
+  }
+
+  const target = Math.max(0, parsed);
+  const firstTrafoIdx = currentPola.findIndex((p) => isMvTransformerPole(p));
+
+  let nextPola: MvPole[];
+  if (firstTrafoIdx >= 0) {
+    nextPola = currentPola.map((p, idx) => {
+      if (!isMvTransformerPole(p)) return p;
+      return idx === firstTrafoIdx ? { ...p, ilosc: String(target) } : { ...p, ilosc: '0' };
+    });
+  } else if (target > 0) {
+    nextPola = [
+      ...currentPola,
+      {
+        id: generateLocalId('sn-pole'),
+        nazwa: 'Pole transformatorowe',
+        ilosc: String(target),
+        wyposazenie: DEFAULT_MV_TRANSFORMER_EQUIPMENT,
+      },
+    ];
+  } else {
+    nextPola = [...currentPola];
+  }
+
+  const nextTotal = countMvTotalPoles(nextPola);
+  return {
+    ...sn,
+    pol_transformatorowe: String(target),
+    ilosc_pol: formatMvTotalCountPreservingSuffix(nextTotal, sn.ilosc_pol),
+    pola: nextPola,
+  };
+}
+
 /**
  * Adjusts MV linear poles to match target total SN bay count while accounting
  * for existing non-linear bays (e.g. transformer, measurement, coupler bays).

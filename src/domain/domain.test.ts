@@ -26,6 +26,8 @@ import {
   countLvThreeSlotGeneratorPoles,
   countLvTotalPoles,
   countMvLinearPoles,
+  countMvOtherCustomPoles,
+  countMvTransformerPoles,
   DEFAULT_LV_OUTGOING_VARIANT,
   getLvOutgoingVariantDisplay,
   getLvPoleSlotMultiplier,
@@ -35,7 +37,9 @@ import {
   moveLvPoleUp,
   reorderLvPoles,
   syncLvOutgoingWithCount,
+  syncMvLinearPoleCount,
   syncMvPolesWithTotalCount,
+  syncMvTransformerPoleCount,
 } from './switchgear';
 import {
   applyTelemechanicsVariant,
@@ -1378,5 +1382,35 @@ test('delivery items dictionary supports diacritic-insensitive search, multi-off
     ['Podkładki antywibracyjne pod transformator (1 kpl.)']
   );
 });
+
+test('syncMvLinearPoleCount and syncMvTransformerPoleCount keep sn.pola and total ilosc_pol synchronized while preserving custom bays', () => {
+  const st = createDefaultStation('stacja_nz', 0, 'ST-MV-SYNC');
+  st.rozdzielnica_sn.ilosc_pol = '5-polowa';
+  st.rozdzielnica_sn.pola = [
+    { id: 'p1', nazwa: 'Pole liniowe', ilosc: '2', wyposazenie: 'linia' },
+    { id: 'p2', nazwa: 'Pole transformatorowe', ilosc: '2', wyposazenie: 'trafo' },
+    { id: 'p3', nazwa: 'Pole pomiarowe', ilosc: '1', wyposazenie: 'pomiar' },
+  ];
+
+  // Increase linear bays from 2 to 4 -> total becomes 4 + 2 + 1 = 7-polowa
+  const afterLinear = syncMvLinearPoleCount(st.rozdzielnica_sn, '4');
+  assert.equal(countMvLinearPoles(afterLinear.pola), 4);
+  assert.equal(countMvTransformerPoles(afterLinear.pola), 2);
+  assert.equal(countMvOtherCustomPoles(afterLinear.pola), 1);
+  assert.equal(afterLinear.ilosc_pol, '7-polowa');
+
+  // Decrease transformer bays from 2 to 1 -> total becomes 4 + 1 + 1 = 6-polowa
+  const afterTrafo = syncMvTransformerPoleCount(afterLinear, '1');
+  assert.equal(countMvLinearPoles(afterTrafo.pola), 4);
+  assert.equal(countMvTransformerPoles(afterTrafo.pola), 1);
+  assert.equal(countMvOtherCustomPoles(afterTrafo.pola), 1);
+  assert.equal(afterTrafo.ilosc_pol, '6-polowa');
+
+  // Custom non-linear measurement bay stays untouched
+  const measurement = afterTrafo.pola.find((p) => p.id === 'p3');
+  assert.equal(measurement?.ilosc, '1');
+  assert.equal(measurement?.wyposazenie, 'pomiar');
+});
+
 
 

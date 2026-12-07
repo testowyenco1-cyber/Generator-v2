@@ -1024,6 +1024,7 @@ function AppWorkspace() {
                         clients={clients}
                         favorites={favorites}
                         patterns={patterns}
+                        onAddConstant={handleAddConstant}
                         onChangeOffer={handleStructuredOfferChange}
                         onOpenDetailedStation={(stationId) => {
                           setActiveStationId(stationId);
