@@ -17,7 +17,18 @@ import {
   sanitizeStationForFavorite,
   sortFavoritesList,
 } from '../domain/favorites';
-import { FavoriteStationType, StationFavorite } from '../domain/types';
+import {
+  FavoriteStationType,
+  PatternStationType,
+  StationFavorite,
+  StationPatternsStore,
+} from '../domain/types';
+import {
+  createFactoryPatternRecord,
+  normalizePatternsStore,
+  normalizeStationPatternRecord,
+  validateStationPatternRecord,
+} from '../domain/patterns';
 import { INITIAL_SAMPLE_OFFERS } from './initialSeed';
 
 export interface StoragePaths {
@@ -30,6 +41,7 @@ export interface StoragePaths {
   clientsFile: string;
   authorizersFile: string;
   favoritesFile: string;
+  patternsFile: string;
   offersFile: string;
   templatesFile: string;
   legacyFiles: {
@@ -43,7 +55,7 @@ export interface StoragePaths {
 }
 
 export interface StorageFileEntry {
-  key: 'constants' | 'clients' | 'authorizers' | 'favorites' | 'offers' | 'templates';
+  key: 'constants' | 'clients' | 'authorizers' | 'favorites' | 'patterns' | 'offers' | 'templates';
   label: string;
   description: string;
   filePath: string;
@@ -96,6 +108,7 @@ export function resolveStoragePaths(options?: {
     clientsFile: path.join(databasesDir, 'klienci.json'),
     authorizersFile: path.join(databasesDir, 'osoby-autoryzujace.json'),
     favoritesFile: path.join(databasesDir, 'ulubione.json'),
+    patternsFile: path.join(databasesDir, 'wzory-dokumentu.json'),
     offersFile: path.join(offersDir, 'oferty.json'),
     templatesFile: path.join(offersDir, 'szablony.json'),
     legacyFiles: {
@@ -298,6 +311,13 @@ export function ensureStorageInitialized(paths: StoragePaths): void {
       ? normalizeFavoritesCollection(legacyFavorites)
       : migrateLegacyDefaultTemplatesToFavorites(readTemplates(paths));
     writeJsonFileAtomic(paths.favoritesFile, initialFavorites);
+  }
+
+  // 7. Central document & station patterns (Wzory dokumentu NZ / BEK)
+  if (!fs.existsSync(paths.patternsFile)) {
+    const currentFavorites = readFavorites(paths);
+    const initialPatterns = normalizePatternsStore(null, currentFavorites);
+    writeJsonFileAtomic(paths.patternsFile, initialPatterns);
   }
 }
 
@@ -531,6 +551,52 @@ export function deleteFavoriteRecord(
   return sortFavoritesList(filtered);
 }
 
+export function readPatterns(paths: StoragePaths): StationPatternsStore {
+  const parsed = readJsonFile<unknown>(paths.patternsFile, null);
+  return normalizePatternsStore(parsed);
+}
+
+export function writePatterns(paths: StoragePaths, store: StationPatternsStore): boolean {
+  return writeJsonFileAtomic(paths.patternsFile, normalizePatternsStore(store));
+}
+
+export function savePatternRecord(
+  paths: StoragePaths,
+  stationType: PatternStationType,
+  rawPayload: unknown
+): StationPatternsStore {
+  const current = readPatterns(paths);
+  const normalized = normalizeStationPatternRecord(rawPayload, stationType);
+  normalized.updatedAt = new Date().toISOString();
+  const validation = validateStationPatternRecord(normalized);
+  if ('error' in validation) {
+    throw new Error(validation.error);
+  }
+  const next: StationPatternsStore = {
+    ...current,
+    [stationType]: normalized,
+  };
+  if (!writePatterns(paths, next)) {
+    throw new Error(`Nie udało się zapisać wzoru dokumentu dla stacji ${stationType}.`);
+  }
+  return next;
+}
+
+export function resetPatternRecord(
+  paths: StoragePaths,
+  stationType: PatternStationType
+): StationPatternsStore {
+  const current = readPatterns(paths);
+  const next: StationPatternsStore = {
+    ...current,
+    [stationType]: createFactoryPatternRecord(stationType),
+  };
+  if (!writePatterns(paths, next)) {
+    throw new Error(`Nie udało się przywrócić wzoru początkowego dla stacji ${stationType}.`);
+  }
+  return next;
+}
+
 function inspectFileEntry(
   paths: StoragePaths,
   key: StorageFileEntry['key'],
@@ -617,9 +683,17 @@ export function getStorageInfo(paths: StoragePaths): StorageInfoResponse {
         paths,
         'favorites',
         'Ulubione konfiguracje stacji (NZ / BEK)',
-        'Zapisane wzorce stacji NZ i BEK oraz przypisane im konfiguracje domyślne.',
+        'Zapisane predefiniowane zestawy techniczne stacji NZ i BEK do wstawiania do ofert.',
         paths.favoritesFile,
         favorites.length
+      ),
+      inspectFileEntry(
+        paths,
+        'patterns',
+        'Wzory dokumentu i domyślne konfiguracje (NZ / BEK)',
+        'Centralne wzorce domyślnej stacji, nagłówków, kolejności sekcji oraz stopki dla NZ i BEK.',
+        paths.patternsFile,
+        2
       ),
       inspectFileEntry(
         paths,
@@ -648,6 +722,7 @@ export interface FullBackupPayload {
   clients: any[];
   authorizers: any[];
   favorites: StationFavorite[];
+  patterns: StationPatternsStore;
   templates: Record<string, any>;
   offers: any[];
 }
@@ -660,6 +735,7 @@ export function exportFullBackup(paths: StoragePaths): FullBackupPayload {
     clients: readClients(paths),
     authorizers: readAuthorizers(paths),
     favorites: readFavorites(paths),
+    patterns: readPatterns(paths),
     templates: readTemplates(paths),
     offers: readOffers(paths),
   };
@@ -671,7 +747,7 @@ export function restoreFullBackup(
   options?: { includeOffers?: boolean }
 ): {
   restoredKeys: Array<
-    'constants' | 'clients' | 'authorizers' | 'favorites' | 'templates' | 'offers'
+    'constants' | 'clients' | 'authorizers' | 'favorites' | 'patterns' | 'templates' | 'offers'
   >;
 } {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
@@ -679,7 +755,7 @@ export function restoreFullBackup(
   }
   const src = payload as Record<string, unknown>;
   const restoredKeys: Array<
-    'constants' | 'clients' | 'authorizers' | 'favorites' | 'templates' | 'offers'
+    'constants' | 'clients' | 'authorizers' | 'favorites' | 'patterns' | 'templates' | 'offers'
   > = [];
 
   if (src.constants && typeof src.constants === 'object' && !Array.isArray(src.constants)) {
@@ -719,6 +795,14 @@ export function restoreFullBackup(
       throw new Error('Nie udało się zapisać ulubionych konfiguracji.');
     }
     restoredKeys.push('favorites');
+  }
+
+  if (src.patterns && typeof src.patterns === 'object' && !Array.isArray(src.patterns)) {
+    const normalizedPatterns = normalizePatternsStore(src.patterns);
+    if (!writePatterns(paths, normalizedPatterns)) {
+      throw new Error('Nie udało się zapisać wzorów dokumentu NZ / BEK.');
+    }
+    restoredKeys.push('patterns');
   }
 
   if (src.templates && typeof src.templates === 'object' && !Array.isArray(src.templates)) {

@@ -7,13 +7,16 @@ import React from 'react';
 import { ArrowRight, Copy, Plus, Star, Trash2, Users } from 'lucide-react';
 import { ConstantLists } from '../../domain/constants';
 import {
-  buildStationFromDefaultsOrFavorite,
-  resolveDefaultFavorite,
-} from '../../domain/favorites';
+  applyPatternSwitchToExistingStation,
+  buildStationFromPattern,
+  switchStationTypeOnly,
+} from '../../domain/patterns';
 import {
   ClientRecord,
+  PatternStationType,
   StationFavorite,
   StationItem,
+  StationPatternsStore,
   StationTemplateType,
   UnifiedOffer,
 } from '../../domain/types';
@@ -51,11 +54,14 @@ import {
 } from '../../domain/multiUnit';
 import { useDialog } from '../ui/DialogProvider';
 
+import StationTypeSwitchModal from '../common/StationTypeSwitchModal';
+
 interface TableModeEditorProps {
   offer: UnifiedOffer;
   constants: ConstantLists;
   clients: ClientRecord[];
   favorites: StationFavorite[];
+  patterns: StationPatternsStore;
   onChangeOffer: (next: UnifiedOffer) => void;
   onOpenDetailedStation: (stationId: string) => void;
   onOpenClientsDatabase: () => void;
@@ -70,6 +76,7 @@ export default function TableModeEditor({
   constants,
   clients,
   favorites,
+  patterns,
   onChangeOffer,
   onOpenDetailedStation,
   onOpenClientsDatabase,
@@ -79,10 +86,15 @@ export default function TableModeEditor({
   onInsertFavoriteStation,
 }: TableModeEditorProps) {
   const { confirm, toast } = useDialog();
+  const [pendingTypeSwitch, setPendingTypeSwitch] = React.useState<{
+    station: StationItem;
+    stationIndex: number;
+    fromType: PatternStationType;
+    toType: PatternStationType;
+    rawTargetValue: string;
+  } | null>(null);
   const stations = offer.stations || [];
   const totals = computeOfferTotals(stations);
-  const nzDefaultFav = resolveDefaultFavorite(favorites, 'NZ');
-  const bekDefaultFav = resolveDefaultFavorite(favorites, 'BEK');
 
   const updateStation = (stationId: string, updater: (st: StationItem) => StationItem) => {
     const nextStations = stations.map((st) => (st.id === stationId ? updater(st) : st));
@@ -93,21 +105,24 @@ export default function TableModeEditor({
   };
 
   const handleAddStation = (type: StationTemplateType) => {
-    const { station: newSt, usedFavorite } = buildStationFromDefaultsOrFavorite(
-      type,
-      stations.length,
-      favorites,
-      { existingPostTemats: stations.map((s) => s.post_temat) }
+    const newSt = buildStationFromPattern(type, patterns, stations.length);
+    const existingNames = new Set(
+      stations.map((s) => String(s.post_temat || '').trim().toLowerCase()).filter(Boolean)
     );
+    if (existingNames.has(newSt.post_temat.trim().toLowerCase())) {
+      newSt.post_temat = `${newSt.post_temat} (${stations.length + 1})`;
+    }
     const nextStations = [...stations, newSt];
     onChangeOffer({
       ...offer,
       stations: nextStations,
     });
+    const typeLabel =
+      type === 'stacja_bek' ? 'BEK' : type === 'stacja_nz' ? 'NZ' : 'komponenty';
     toast(
-      usedFavorite
-        ? `Dodano pozycję „${newSt.post_temat}” z domyślnej ulubionej „${usedFavorite.name}”.`
-        : `Dodano nową pozycję: ${newSt.post_temat}`,
+      type === 'komponenty'
+        ? `Dodano nową pozycję: ${newSt.post_temat}`
+        : `Dodano pozycję „${newSt.post_temat}” zgodnie z aktualnym wzorem ${typeLabel}.`,
       'success'
     );
   };
@@ -192,7 +207,6 @@ export default function TableModeEditor({
                 {favorites.map((fav) => (
                   <option key={fav.id} value={fav.id}>
                     [{fav.stationType}] {fav.name}
-                    {fav.isDefault ? ' ★' : ''}
                   </option>
                 ))}
               </select>
@@ -200,11 +214,7 @@ export default function TableModeEditor({
             <button
               type="button"
               onClick={() => handleAddStation('stacja_nz')}
-              title={
-                nzDefaultFav
-                  ? `Użyje domyślnej ulubionej NZ: ${nzDefaultFav.name}`
-                  : 'Dodaj stację NZ'
-              }
+              title="Dodaj stację NZ na bazie aktualnego wzoru NZ"
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#004a99] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#003773] transition-colors whitespace-nowrap"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -213,11 +223,7 @@ export default function TableModeEditor({
             <button
               type="button"
               onClick={() => handleAddStation('stacja_bek')}
-              title={
-                bekDefaultFav
-                  ? `Użyje domyślnej ulubionej BEK: ${bekDefaultFav.name}`
-                  : 'Dodaj stację BEK'
-              }
+              title="Dodaj stację BEK na bazie aktualnego wzoru BEK"
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap"
             >
               <Plus className="h-3.5 w-3.5 text-[#004a99]" />
@@ -398,6 +404,30 @@ export default function TableModeEditor({
                         value={primaryBuilding?.typ_budynku || 'NZ'}
                         onChange={(e) => {
                           const val = e.target.value;
+                          const currentUpper = String(primaryBuilding?.typ_budynku || '')
+                            .trim()
+                            .toUpperCase();
+                          const targetUpper = String(val || '').trim().toUpperCase();
+                          const fromType: PatternStationType | null =
+                            currentUpper === 'NZ' || currentUpper === 'BEK'
+                              ? (currentUpper as PatternStationType)
+                              : null;
+                          const toType: PatternStationType | null =
+                            targetUpper === 'NZ' || targetUpper === 'BEK'
+                              ? (targetUpper as PatternStationType)
+                              : null;
+
+                          if (fromType && toType && fromType !== toType) {
+                            setPendingTypeSwitch({
+                              station: st,
+                              stationIndex: idx,
+                              fromType,
+                              toType,
+                              rawTargetValue: val,
+                            });
+                            return;
+                          }
+
                           const isComp = val === 'komponenty';
                           updateStation(st.id, (prev) => {
                             const prevBlds = getStationBuildings(prev);
@@ -890,6 +920,47 @@ export default function TableModeEditor({
           </div>
         </div>
       </div>
+
+      {pendingTypeSwitch && (
+        <StationTypeSwitchModal
+          stationName={pendingTypeSwitch.station.post_temat}
+          fromType={pendingTypeSwitch.fromType}
+          toType={pendingTypeSwitch.toType}
+          onCancel={() => setPendingTypeSwitch(null)}
+          onKeepManualParams={() => {
+            const targetId = pendingTypeSwitch.station.id;
+            const targetVal = pendingTypeSwitch.rawTargetValue;
+            updateStation(targetId, (prev) => switchStationTypeOnly(prev, targetVal));
+            setPendingTypeSwitch(null);
+            toast(`Zmieniono typ na ${targetVal} z zachowaniem obecnych parametrów.`, 'info');
+          }}
+          onApplyPattern={() => {
+            const targetId = pendingTypeSwitch.station.id;
+            const nextStation = applyPatternSwitchToExistingStation(
+              pendingTypeSwitch.station,
+              pendingTypeSwitch.toType,
+              patterns,
+              pendingTypeSwitch.stationIndex
+            );
+            const nextStations = stations.map((s) => (s.id === targetId ? nextStation : s));
+            const filteredBlocks = (offer.documentState?.blocks || []).filter(
+              (blk) =>
+                blk.isManuallyEdited ||
+                !blk.sourceKey?.startsWith(`station:${targetId}:`)
+            );
+            onChangeOffer({
+              ...offer,
+              stations: nextStations,
+              documentState: { blocks: filteredBlocks },
+            });
+            setPendingTypeSwitch(null);
+            toast(
+              `Zastosowano aktualny wzór ${pendingTypeSwitch.toType} dla pozycji „${nextStation.post_temat}”.`,
+              'success'
+            );
+          }}
+        />
+      )}
     </div>
   );
 }

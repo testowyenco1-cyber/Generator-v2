@@ -11,6 +11,7 @@ import {
   FilePlus2,
   FolderOpen,
   HardDrive,
+  LayoutTemplate,
   Search,
   ShieldCheck,
   Star,
@@ -21,7 +22,6 @@ import {
 import { StationFavorite, StationTemplateType, UnifiedOffer } from '../../domain/types';
 import { sortOffersNewestFirst } from '../../domain/numbering';
 import { isDefaultTemplateKey } from '../../domain/defaults';
-import { resolveDefaultFavorite } from '../../domain/favorites';
 import { useDialog } from '../ui/DialogProvider';
 
 interface OffersSidebarProps {
@@ -39,6 +39,7 @@ interface OffersSidebarProps {
   onDeleteOffer: (offer: UnifiedOffer) => void;
   onImportOffers: (rawOffers: any[]) => void;
   onOpenFavorites: () => void;
+  onOpenPatternConfigurator: () => void;
   onOpenDictionaries: () => void;
   onOpenClientsDatabase: () => void;
   onOpenAuthorizersDatabase: () => void;
@@ -59,6 +60,7 @@ export default function OffersSidebar({
   onDeleteOffer,
   onImportOffers,
   onOpenFavorites,
+  onOpenPatternConfigurator,
   onOpenDictionaries,
   onOpenClientsDatabase,
   onOpenAuthorizersDatabase,
@@ -93,8 +95,6 @@ export default function OffersSidebar({
   }, [offers, search]);
 
   const templateKeys = Object.keys(templates || {}).filter((k) => !isDefaultTemplateKey(k));
-  const nzDefaultFavorite = resolveDefaultFavorite(favorites, 'NZ');
-  const bekDefaultFavorite = resolveDefaultFavorite(favorites, 'BEK');
 
   const handleExportJson = () => {
     const blob = new Blob([JSON.stringify(offers, null, 2)], { type: 'application/json' });
@@ -159,14 +159,9 @@ export default function OffersSidebar({
                 className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm text-slate-800 hover:bg-slate-50"
               >
                 <span className="truncate">Stacja transformatorowa NZ</span>
-                {nzDefaultFavorite && (
-                  <span
-                    title={`Domyślna NZ: ${nzDefaultFavorite.name}`}
-                    className="max-w-[96px] shrink-0 truncate text-[10px] font-semibold text-[#004a99]"
-                  >
-                    ★ {nzDefaultFavorite.name}
-                  </span>
-                )}
+                <span className="shrink-0 font-mono text-[10px] font-semibold text-[#004a99]">
+                  Wzór NZ
+                </span>
               </button>
               <button
                 type="button"
@@ -177,14 +172,9 @@ export default function OffersSidebar({
                 className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm text-slate-800 hover:bg-slate-50"
               >
                 <span className="truncate">Stacja transformatorowa BEK</span>
-                {bekDefaultFavorite && (
-                  <span
-                    title={`Domyślna BEK: ${bekDefaultFavorite.name}`}
-                    className="max-w-[96px] shrink-0 truncate text-[10px] font-semibold text-[#004a99]"
-                  >
-                    ★ {bekDefaultFavorite.name}
-                  </span>
-                )}
+                <span className="shrink-0 font-mono text-[10px] font-semibold text-[#004a99]">
+                  Wzór BEK
+                </span>
               </button>
               <button
                 type="button"
@@ -224,9 +214,6 @@ export default function OffersSidebar({
                           </span>
                           {fav.name}
                         </span>
-                        {fav.isDefault && (
-                          <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-500" />
-                        )}
                       </button>
                     ))}
                   </div>
@@ -380,6 +367,20 @@ export default function OffersSidebar({
 
       {/* Bottom utilities */}
       <div className="border-t border-slate-200 bg-slate-50/70 p-3 space-y-2">
+        <button
+          type="button"
+          onClick={onOpenPatternConfigurator}
+          className="flex w-full items-center justify-between rounded-lg border border-[#004a99]/30 bg-blue-50/60 px-3 py-2 text-xs font-semibold text-[#004a99] hover:bg-blue-100/70 transition-colors"
+        >
+          <span className="inline-flex items-center gap-2">
+            <LayoutTemplate className="h-3.5 w-3.5 text-[#004a99]" />
+            <span>Konfigurator wzoru</span>
+          </span>
+          <span className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#004a99]">
+            NZ/BEK
+          </span>
+        </button>
+
         <button
           type="button"
           onClick={onOpenFavorites}

@@ -14,14 +14,19 @@ import {
   readConstants,
   readFavorites,
   readOffers,
+  readPatterns,
   readTemplates,
+  resetPatternRecord,
   resolveStoragePaths,
   restoreFullBackup,
+  savePatternRecord,
   upsertFavoriteRecord,
   writeClients,
+  writeConstants,
 } from './dataStorage';
 import { createDefaultStation, createDefaultUnifiedOffer } from '../domain/migration';
 import { resolveDefaultFavorite } from '../domain/favorites';
+import { createFactoryPatternRecord } from '../domain/patterns';
 
 function makeTempDir(prefix: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -35,6 +40,7 @@ test('resolveStoragePaths separates databases and respects ENCO_DATA_DIR / DATA_
   assert.equal(def.clientsFile, path.join(root, 'data', 'bazy', 'klienci.json'));
   assert.equal(def.authorizersFile, path.join(root, 'data', 'bazy', 'osoby-autoryzujace.json'));
   assert.equal(def.favoritesFile, path.join(root, 'data', 'bazy', 'ulubione.json'));
+  assert.equal(def.patternsFile, path.join(root, 'data', 'bazy', 'wzory-dokumentu.json'));
   assert.equal(def.offersFile, path.join(root, 'data', 'oferty', 'oferty.json'));
   assert.equal(def.templatesFile, path.join(root, 'data', 'oferty', 'szablony.json'));
 
@@ -112,9 +118,10 @@ test('ensureStorageInitialized migrates legacy root JSONs once and never overwri
 
     const info = getStorageInfo(paths);
     assert.equal(info.isExternalDir, false);
-    assert.equal(info.files.length, 6);
+    assert.equal(info.files.length, 7);
     assert.equal(info.files.find((f) => f.key === 'clients')?.recordCount, 1);
     assert.equal(info.files.find((f) => f.key === 'favorites')?.recordCount, 1);
+    assert.equal(info.files.find((f) => f.key === 'patterns')?.recordCount, 2);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -277,3 +284,86 @@ test('ensureStorageInitialized upgrades existing legacy slowniki.json once witho
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('delivery items dictionary CRUD and emptying persist across storage reloads without restoring deleted defaults', () => {
+  const tmp = makeTempDir('enco-delivery-dict-');
+  try {
+    const paths = resolveStoragePaths({ cwd: tmp, env: {} });
+    ensureStorageInitialized(paths);
+
+    const initial = readConstants(paths);
+    assert.ok(initial.dodatkowe_elementy.length >= 4);
+
+    // Add, edit, delete entries
+    const updated = {
+      ...initial,
+      dodatkowe_elementy: ['Nowy element dostawy A', 'Element dostawy B po edycji'],
+    };
+    assert.equal(writeConstants(paths, updated), true);
+
+    ensureStorageInitialized(paths);
+    assert.deepEqual(readConstants(paths).dodatkowe_elementy, [
+      'Nowy element dostawy A',
+      'Element dostawy B po edycji',
+    ]);
+
+    // Clearing all entries must persist as empty array without re-seeding defaults
+    assert.equal(writeConstants(paths, { ...updated, dodatkowe_elementy: [] }), true);
+    ensureStorageInitialized(paths);
+    assert.deepEqual(readConstants(paths).dodatkowe_elementy, []);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('document patterns storage keeps NZ and BEK independent, supports reset, and restores via backup', () => {
+  const srcRoot = makeTempDir('enco-pat-src-');
+  const dstRoot = makeTempDir('enco-pat-dst-');
+  try {
+    const srcPaths = resolveStoragePaths({ cwd: srcRoot, env: {} });
+    ensureStorageInitialized(srcPaths);
+
+    const initial = readPatterns(srcPaths);
+    assert.equal(initial.NZ.stationType, 'NZ');
+    assert.equal(initial.BEK.stationType, 'BEK');
+
+    // Edit BEK pattern only -> NZ must remain completely untouched
+    const customBek = createFactoryPatternRecord('BEK');
+    customBek.stationDefaults.budynek.wymiary_dlugosc = '4.44';
+    customBek.documentConfig.headings.snTitle = 'ROZDZIELNICA SN — WZÓR BEK';
+    customBek.documentConfig.footer.companyName = 'ENCO SERWIS BEK SP. Z O.O.';
+
+    const saved = savePatternRecord(srcPaths, 'BEK', customBek);
+    assert.equal(saved.BEK.stationDefaults.budynek.wymiary_dlugosc, '4.44');
+    assert.equal(saved.BEK.documentConfig.headings.snTitle, 'ROZDZIELNICA SN — WZÓR BEK');
+    assert.equal(saved.BEK.documentConfig.footer.companyName, 'ENCO SERWIS BEK SP. Z O.O.');
+    assert.equal(saved.NZ.stationDefaults.budynek.wymiary_dlugosc, initial.NZ.stationDefaults.budynek.wymiary_dlugosc);
+    assert.equal(saved.NZ.documentConfig.headings.snTitle, initial.NZ.documentConfig.headings.snTitle);
+
+    // Export backup & restore to clean dir
+    const backup = exportFullBackup(srcPaths);
+    assert.equal(backup.patterns?.BEK.documentConfig.footer.companyName, 'ENCO SERWIS BEK SP. Z O.O.');
+
+    const dstPaths = resolveStoragePaths({ cwd: dstRoot, env: {} });
+    ensureStorageInitialized(dstPaths);
+    const restoreRes = restoreFullBackup(dstPaths, backup, { includeOffers: false });
+    assert.ok(restoreRes.restoredKeys.includes('patterns'));
+    const restoredPatterns = readPatterns(dstPaths);
+    assert.equal(restoredPatterns.BEK.stationDefaults.budynek.wymiary_dlugosc, '4.44');
+    assert.equal(restoredPatterns.BEK.documentConfig.headings.snTitle, 'ROZDZIELNICA SN — WZÓR BEK');
+
+    // Resetting BEK pattern resets BEK to factory while leaving custom NZ if any
+    const customNz = createFactoryPatternRecord('NZ');
+    customNz.documentConfig.headings.buildingTitle = 'NIESTANDARDOWA OBUDOWA NZ';
+    savePatternRecord(dstPaths, 'NZ', customNz);
+
+    const afterBekReset = resetPatternRecord(dstPaths, 'BEK');
+    assert.equal(afterBekReset.BEK.documentConfig.headings.snTitle, 'ROZDZIELNICA SN');
+    assert.equal(afterBekReset.NZ.documentConfig.headings.buildingTitle, 'NIESTANDARDOWA OBUDOWA NZ');
+  } finally {
+    fs.rmSync(srcRoot, { recursive: true, force: true });
+    fs.rmSync(dstRoot, { recursive: true, force: true });
+  }
+});
+
+

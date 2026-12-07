@@ -349,6 +349,9 @@ export function normalizeStationItem(raw: any, fallbackOffer: any, index = 0): S
     naglowek_stacji_tekst: raw?.naglowek_stacji_tekst ?? fallbackOffer?.naglowek_stacji_tekst,
     tablica_licznikowa_tytul: raw?.tablica_licznikowa_tytul ?? fallbackOffer?.tablica_licznikowa_tytul,
     tablica_licznikowa_tekst: raw?.tablica_licznikowa_tekst ?? fallbackOffer?.tablica_licznikowa_tekst,
+    ...(raw?.documentConfig && typeof raw.documentConfig === 'object'
+      ? { documentConfig: JSON.parse(JSON.stringify(raw.documentConfig)) }
+      : {}),
   };
 }
 
@@ -397,6 +400,9 @@ export function migrateLegacyOffer(raw: any): UnifiedOffer {
     documentState: raw?.documentState?.blocks
       ? { blocks: raw.documentState.blocks }
       : { blocks: [] },
+    ...(raw?.documentConfig && typeof raw.documentConfig === 'object'
+      ? { documentConfig: JSON.parse(JSON.stringify(raw.documentConfig)) }
+      : {}),
     updatedAt: raw?.updatedAt,
   };
 }

@@ -6,7 +6,16 @@
 import React, { useEffect, useState } from 'react';
 import { Copy, Plus, Trash2 } from 'lucide-react';
 import { ConstantLists } from '../../../domain/constants';
-import { BuildingSpec, StationItem } from '../../../domain/types';
+import {
+  applyPatternSwitchToExistingStation,
+  switchStationTypeOnly,
+} from '../../../domain/patterns';
+import {
+  BuildingSpec,
+  PatternStationType,
+  StationItem,
+  StationPatternsStore,
+} from '../../../domain/types';
 import { makeId } from '../../../domain/migration';
 import {
   formatBuildingDimsCompact,
@@ -15,12 +24,17 @@ import {
   withStationBuildings,
 } from '../../../domain/multiUnit';
 import EditableSelect from '../../common/EditableSelect';
+import StationTypeSwitchModal from '../../common/StationTypeSwitchModal';
 
 interface BuildingSectionProps {
   station: StationItem;
   constants: ConstantLists;
   onAddConstant: (listKey: keyof ConstantLists, val: string) => void;
   onChangeStation: (next: StationItem) => void;
+  patterns?: StationPatternsStore;
+  stationIndex?: number;
+  onSwitchStationWithPattern?: (nextStation: StationItem) => void;
+  lockPrimaryType?: boolean;
 }
 
 export default function BuildingSection({
@@ -28,11 +42,21 @@ export default function BuildingSection({
   constants,
   onAddConstant,
   onChangeStation,
+  patterns,
+  stationIndex = 0,
+  onSwitchStationWithPattern,
+  lockPrimaryType = false,
 }: BuildingSectionProps) {
   const [selectedBuildingIdx, setSelectedBuildingIdx] = useState(0);
+  const [pendingTypeSwitch, setPendingTypeSwitch] = useState<{
+    fromType: PatternStationType;
+    toType: PatternStationType;
+    rawTargetValue: string;
+  } | null>(null);
 
   useEffect(() => {
     setSelectedBuildingIdx(0);
+    setPendingTypeSwitch(null);
   }, [station.id]);
 
   const buildings = getStationBuildings(station);
@@ -44,6 +68,33 @@ export default function BuildingSection({
       idx === safeIdx ? { ...item, ...patch } : item
     );
     onChangeStation(withStationBuildings(station, nextList));
+  };
+
+  const handleBuildingTypeChange = (val: string) => {
+    if (lockPrimaryType && safeIdx === 0) return;
+
+    const currentUpper = String(b.typ_budynku || '').trim().toUpperCase();
+    const targetUpper = String(val || '').trim().toUpperCase();
+    const fromType: PatternStationType | null =
+      currentUpper === 'NZ' || currentUpper === 'BEK' ? (currentUpper as PatternStationType) : null;
+    const toType: PatternStationType | null =
+      targetUpper === 'NZ' || targetUpper === 'BEK' ? (targetUpper as PatternStationType) : null;
+
+    if (safeIdx === 0 && patterns && fromType && toType && fromType !== toType) {
+      setPendingTypeSwitch({
+        fromType,
+        toType,
+        rawTargetValue: val,
+      });
+      return;
+    }
+
+    if (safeIdx === 0 && toType) {
+      onChangeStation(switchStationTypeOnly(station, val));
+      return;
+    }
+
+    updateBuilding({ typ_budynku: val });
   };
 
   const handleAddBuilding = () => {
@@ -223,14 +274,28 @@ export default function BuildingSection({
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-4">
-            <EditableSelect
-              label="Typ obudowy"
-              value={b.typ_budynku}
-              onChange={(val) => updateBuilding({ typ_budynku: val })}
-              listKey="typy_stacji"
-              constants={constants}
-              onAddConstant={onAddConstant}
-            />
+            {lockPrimaryType && safeIdx === 0 ? (
+              <div>
+                <span className="mb-1 block text-xs font-semibold text-slate-700">
+                  Typ obudowy (przypisany do wzoru)
+                </span>
+                <div className="flex h-[38px] items-center justify-between rounded-lg border border-slate-200 bg-slate-100 px-3 text-sm font-bold text-slate-700">
+                  <span>{b.typ_budynku}</span>
+                  <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500">
+                    Zablokowany
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <EditableSelect
+                label="Typ obudowy"
+                value={b.typ_budynku}
+                onChange={handleBuildingTypeChange}
+                listKey="typy_stacji"
+                constants={constants}
+                onAddConstant={onAddConstant}
+              />
+            )}
             <div>
               <label htmlFor="b-dl" className="mb-1 block text-xs font-semibold text-slate-700">
                 Długość [m]
@@ -567,6 +632,35 @@ export default function BuildingSection({
               ))}
           </div>
         </>
+      )}
+
+      {pendingTypeSwitch && patterns && (
+        <StationTypeSwitchModal
+          stationName={station.post_temat}
+          fromType={pendingTypeSwitch.fromType}
+          toType={pendingTypeSwitch.toType}
+          onCancel={() => setPendingTypeSwitch(null)}
+          onKeepManualParams={() => {
+            onChangeStation(
+              switchStationTypeOnly(station, pendingTypeSwitch.rawTargetValue)
+            );
+            setPendingTypeSwitch(null);
+          }}
+          onApplyPattern={() => {
+            const nextStation = applyPatternSwitchToExistingStation(
+              station,
+              pendingTypeSwitch.toType,
+              patterns,
+              stationIndex
+            );
+            if (onSwitchStationWithPattern) {
+              onSwitchStationWithPattern(nextStation);
+            } else {
+              onChangeStation(nextStation);
+            }
+            setPendingTypeSwitch(null);
+          }}
+        />
       )}
     </section>
   );

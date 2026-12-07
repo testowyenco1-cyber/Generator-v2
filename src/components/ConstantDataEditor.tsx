@@ -12,6 +12,7 @@ import {
   Plus,
   RotateCcw,
   Save,
+  Search,
   Trash2,
   X,
 } from 'lucide-react';
@@ -24,6 +25,7 @@ import {
   MV_DICTIONARY_CATEGORIES,
   MvDictionaryCategory,
 } from '../domain/mvDictionaries';
+import { normalizeDictionarySearch } from '../domain/scopeLists';
 import { useDialog } from './ui/DialogProvider';
 
 interface ConstantDataEditorProps {
@@ -50,7 +52,7 @@ const SIDEBAR_SECTIONS: Array<{ id: SidebarSectionId; label: string }> = [
   { id: 'typy_przepustow', label: 'Typy przepustów kablowych' },
   { id: 'typy_telemechaniki', label: 'Sterowniki telemechaniki RTU' },
   { id: 'typy_polaczen_kablowych', label: 'Mosty i połączenia kablowe' },
-  { id: 'dodatkowe_elementy', label: 'Dostawa obejmuje' },
+  { id: 'dodatkowe_elementy', label: 'Elementy dostawy' },
   { id: 'dostawa_nie_obejmuje', label: 'Dostawa nie obejmuje' },
   { id: 'etykiety_ceny_pozycji', label: 'Etykiety ceny pozycji' },
   { id: 'opisy_ceny_pozycji', label: 'Dopiski do ceny pozycji' },
@@ -66,6 +68,7 @@ export default function ConstantDataEditor({
   const [activeSection, setActiveSection] = useState<SidebarSectionId>(SN_POLES_GROUP_ID);
   const [activeMvTab, setActiveMvTab] = useState<MvDictionaryCategory>('transformatorowe');
   const [newEntry, setNewEntry] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [editingTarget, setEditingTarget] = useState<{
     listKey: keyof ConstantLists;
     index: number;
@@ -80,15 +83,27 @@ export default function ConstantDataEditor({
   const activeListKey: keyof ConstantLists = isSnGroup
     ? activeMvMeta.listKey
     : (activeSection as keyof ConstantLists);
+  const activeSidebarMeta = SIDEBAR_SECTIONS.find((s) => s.id === activeSection);
 
   const items = draft[activeListKey] || [];
   const unassignedItems = draft.wyposazenie_pol_sn || [];
+
+  const normalizedSearch = normalizeDictionarySearch(searchQuery);
+  const searchTokens = normalizedSearch ? normalizedSearch.split(/\s+/).filter(Boolean) : [];
+  const filteredEntries = items
+    .map((text, index) => ({ text, index }))
+    .filter(({ text }) => {
+      if (searchTokens.length === 0) return true;
+      const normalizedItem = normalizeDictionarySearch(text);
+      return searchTokens.every((tok) => normalizedItem.includes(tok));
+    });
 
   const switchSection = (sectionId: SidebarSectionId) => {
     setActiveSection(sectionId);
     setEditingTarget(null);
     setEditingValue('');
     setNewEntry('');
+    setSearchQuery('');
   };
 
   const switchMvTab = (tab: MvDictionaryCategory) => {
@@ -96,6 +111,7 @@ export default function ConstantDataEditor({
     setEditingTarget(null);
     setEditingValue('');
     setNewEntry('');
+    setSearchQuery('');
   };
 
   const handleAdd = () => {
@@ -414,6 +430,21 @@ export default function ConstantDataEditor({
               </div>
             )}
 
+            {!isSnGroup && activeSidebarMeta && (
+              <div className="mb-3 border-b border-slate-100 pb-2.5">
+                <h3 className="text-sm font-bold text-slate-900">
+                  {activeSection === 'dodatkowe_elementy'
+                    ? 'Elementy dostawy (Dostawa obejmuje)'
+                    : activeSidebarMeta.label}
+                </h3>
+                {activeSection === 'dodatkowe_elementy' && (
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Baza dostępnych propozycji do sekcji „07 — Dostawa obejmuje”. Zmiana lub usunięcie pozycji tutaj nie modyfikuje wcześniej zapisanych ofert.
+                  </p>
+                )}
+              </div>
+            )}
+
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -445,7 +476,32 @@ export default function ConstantDataEditor({
               </button>
             </form>
 
-            <div className="mt-4 flex-1 overflow-y-auto space-y-4 pr-1">
+            {items.length > 0 && (
+              <div className="relative mt-2.5">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="search"
+                  aria-label="Szukaj w wybranym słowniku"
+                  data-testid="dict-manager-search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Filtruj wpisy w tym słowniku..."
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50/70 py-1.5 pl-8 pr-8 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#004a99] focus:bg-white focus:outline-none"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    aria-label="Wyczyść filtr słownika"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-600"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="mt-3 flex-1 overflow-y-auto space-y-4 pr-1">
               <div className="space-y-2">
                 {items.length === 0 ? (
                   <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/50 px-4 py-6 text-center text-xs text-slate-500">
@@ -454,8 +510,14 @@ export default function ConstantDataEditor({
                       ? ' lub przypisz opis z sekcji poniżej.'
                       : '.'}
                   </div>
+                ) : filteredEntries.length === 0 ? (
+                  <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/50 px-4 py-6 text-center text-xs text-slate-500">
+                    Brak wpisów pasujących do filtra „{searchQuery.trim()}”.
+                  </div>
                 ) : (
-                  items.map((item, idx) => renderEntryRow(activeListKey, item, idx))
+                  filteredEntries.map(({ text, index }) =>
+                    renderEntryRow(activeListKey, text, index)
+                  )
                 )}
               </div>
 

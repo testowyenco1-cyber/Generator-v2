@@ -118,7 +118,7 @@ function blockToDocxChildren(block: DocumentBlock): Array<Paragraph | Table> {
                   margins: { top: 40, bottom: 80, left: 0, right: 120 },
                   children: [
                     new Paragraph({
-                      children: [new TextRun({ text: 'DLA / ZAMAWIAJĄCY', bold: true, size: 16, color: ENCO_BLUE, font: 'Calibri' })],
+                      children: [new TextRun({ text: (c.buyer_label || 'DLA / ZAMAWIAJĄCY').toUpperCase(), bold: true, size: 16, color: ENCO_BLUE, font: 'Calibri' })],
                     }),
                     new Paragraph({
                       spacing: { before: 40 },
@@ -210,7 +210,7 @@ function blockToDocxChildren(block: DocumentBlock): Array<Paragraph | Table> {
                   margins: { top: 90, bottom: 90, left: 140, right: 140 },
                   children: [
                     new Paragraph({
-                      children: [new TextRun({ text: 'PRZEDMIOT OFERTY', bold: true, size: 15, color: ENCO_BLUE, font: 'Calibri' })],
+                      children: [new TextRun({ text: (c.subject_label || 'PRZEDMIOT OFERTY').toUpperCase(), bold: true, size: 15, color: ENCO_BLUE, font: 'Calibri' })],
                     }),
                     new Paragraph({
                       spacing: { before: 40 },
@@ -699,14 +699,36 @@ export function buildDocxDocument(offer: UnifiedOffer): Document {
     children.push(...blockToDocxChildren(blk));
   }
 
+  const footerCfg = offer.documentConfig?.footer;
+  const headerDocType = offer.documentConfig?.staticTexts?.headerDocType || 'OFERTA HANDLOWA';
+  const shortName = footerCfg?.shortName || ENCO_COMPANY_SETTINGS.shortName;
+  const companyName = footerCfg?.companyName || ENCO_COMPANY_SETTINGS.name;
+  const address = footerCfg?.address || ENCO_COMPANY_SETTINGS.address;
+  const nip = footerCfg?.nip || ENCO_COMPANY_SETTINGS.nip;
+  const regon = footerCfg?.regon || ENCO_COMPANY_SETTINGS.regon;
+  const phone = footerCfg?.phone || ENCO_COMPANY_SETTINGS.phoneMain;
+  const email = footerCfg?.email || ENCO_COMPANY_SETTINGS.email;
+  const website = footerCfg?.website || ENCO_COMPANY_SETTINGS.website;
+  const pageLabel = footerCfg?.pageLabel || 'Strona';
+
+  const footerLineLeft = [
+    [companyName, address].filter(Boolean).join(', '),
+    [nip ? `NIP: ${nip}` : '', regon ? `REGON: ${regon}` : ''].filter(Boolean).join(', '),
+    phone ? `Tel: ${phone}` : '',
+    email || '',
+    website || '',
+  ]
+    .filter(Boolean)
+    .join(' | ');
+
   const header = new Header({
     children: [
       new Paragraph({
         border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: BORDER_LIGHT } },
         spacing: { after: 80 },
         children: [
-          new TextRun({ text: `${ENCO_COMPANY_SETTINGS.shortName}   `, bold: true, size: 22, color: ENCO_BLUE, font: 'Calibri' }),
-          new TextRun({ text: 'OFERTA HANDLOWA   |   ', bold: true, size: 18, color: SLATE_DARK, font: 'Calibri' }),
+          new TextRun({ text: `${shortName}   `, bold: true, size: 22, color: ENCO_BLUE, font: 'Calibri' }),
+          new TextRun({ text: `${headerDocType.toUpperCase()}   |   `, bold: true, size: 18, color: SLATE_DARK, font: 'Calibri' }),
           new TextRun({
             text: `${offer.numer_oferty || '—'}   |   ${offer.data_oferty || '—'}`,
             size: 18,
@@ -725,7 +747,7 @@ export function buildDocxDocument(offer: UnifiedOffer): Document {
         spacing: { before: 80 },
         children: [
           new TextRun({
-            text: `${ENCO_COMPANY_SETTINGS.name}, ${ENCO_COMPANY_SETTINGS.address} | NIP: ${ENCO_COMPANY_SETTINGS.nip}, REGON: ${ENCO_COMPANY_SETTINGS.regon} | Tel: ${ENCO_COMPANY_SETTINGS.phoneMain} | ${ENCO_COMPANY_SETTINGS.email} | ${ENCO_COMPANY_SETTINGS.website}      Strona `,
+            text: `${footerLineLeft}      ${pageLabel} `,
             size: 15,
             color: SLATE_MUTED,
             font: 'Calibri',
@@ -739,7 +761,7 @@ export function buildDocxDocument(offer: UnifiedOffer): Document {
   });
 
   return new Document({
-    creator: ENCO_COMPANY_SETTINGS.name,
+    creator: companyName,
     title: `${offer.numer_oferty} - ${offer.klient_nazwa}`,
     sections: [
       {

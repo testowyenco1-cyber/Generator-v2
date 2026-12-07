@@ -187,6 +187,18 @@ function drawPageHeaderFooter(
 ) {
   const isCover = pageNumber === 1;
 
+  const footerCfg = offer.documentConfig?.footer;
+  const headerDocType = offer.documentConfig?.staticTexts?.headerDocType || 'OFERTA HANDLOWA';
+  const shortName = footerCfg?.shortName || 'ENCO';
+  const companyName = footerCfg?.companyName || ENCO_COMPANY_SETTINGS.name;
+  const address = footerCfg?.address || ENCO_COMPANY_SETTINGS.address;
+  const nip = footerCfg?.nip || ENCO_COMPANY_SETTINGS.nip;
+  const regon = footerCfg?.regon || ENCO_COMPANY_SETTINGS.regon;
+  const phone = footerCfg?.phone || ENCO_COMPANY_SETTINGS.phoneMain;
+  const email = footerCfg?.email || ENCO_COMPANY_SETTINGS.email;
+  const website = footerCfg?.website || ENCO_COMPANY_SETTINGS.website;
+  const pageLabel = footerCfg?.pageLabel || 'Strona';
+
   // Header logo or vector ENCO wordmark
   if (assets.logoDataUrl) {
     const logoH = isCover ? 9.5 : 7.5;
@@ -198,20 +210,20 @@ function drawPageHeaderFooter(
       doc.setFont(fontName, 'bold');
       doc.setFontSize(16);
       doc.setTextColor(...ENCO_BLUE);
-      doc.text('ENCO', MARGIN_X, 18);
+      doc.text(shortName, MARGIN_X, 18);
     }
   } else {
     doc.setFont(fontName, 'bold');
     doc.setFontSize(16);
     doc.setTextColor(...ENCO_BLUE);
-    doc.text('ENCO', MARGIN_X, 18);
+    doc.text(shortName, MARGIN_X, 18);
   }
 
   // Right header metadata
   doc.setFont(fontName, 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(...ENCO_BLUE);
-  doc.text('OFERTA HANDLOWA', PAGE_W - MARGIN_X, 13.5, { align: 'right' });
+  doc.text(headerDocType.toUpperCase(), PAGE_W - MARGIN_X, 13.5, { align: 'right' });
 
   doc.setFont(fontName, 'bold');
   doc.setFontSize(8);
@@ -238,7 +250,9 @@ function drawPageHeaderFooter(
   doc.setFontSize(7.5);
   doc.setTextColor(...SLATE_800);
   doc.text(
-    `${ENCO_COMPANY_SETTINGS.name} · ${ENCO_COMPANY_SETTINGS.address} · NIP: ${ENCO_COMPANY_SETTINGS.nip} · REGON: ${ENCO_COMPANY_SETTINGS.regon}`,
+    [companyName, address, nip ? `NIP: ${nip}` : '', regon ? `REGON: ${regon}` : '']
+      .filter(Boolean)
+      .join(' · '),
     MARGIN_X,
     275.5
   );
@@ -247,7 +261,9 @@ function drawPageHeaderFooter(
   doc.setFontSize(7.2);
   doc.setTextColor(...SLATE_500);
   doc.text(
-    `Tel.: ${ENCO_COMPANY_SETTINGS.phoneMain} · E-mail: ${ENCO_COMPANY_SETTINGS.email} · ${ENCO_COMPANY_SETTINGS.website}`,
+    [phone ? `Tel.: ${phone}` : '', email ? `E-mail: ${email}` : '', website || '']
+      .filter(Boolean)
+      .join(' · '),
     MARGIN_X,
     279.8
   );
@@ -255,7 +271,7 @@ function drawPageHeaderFooter(
   doc.setFont(fontName, 'bold');
   doc.setFontSize(8);
   doc.setTextColor(...SLATE_800);
-  doc.text(`Strona ${pageNumber} z ${totalPages}`, PAGE_W - MARGIN_X, 277.5, { align: 'right' });
+  doc.text(`${pageLabel} ${pageNumber} z ${totalPages}`, PAGE_W - MARGIN_X, 277.5, { align: 'right' });
 }
 
 function estimateMinNextHeight(
@@ -407,7 +423,7 @@ export async function buildOfferPdf(offer: UnifiedOffer): Promise<GeneratedPdfRe
       doc.setFont(fontName, 'bold');
       doc.setFontSize(7.6);
       doc.setTextColor(...ENCO_BLUE);
-      doc.text('DLA / ZAMAWIAJĄCY', MARGIN_X, cy);
+      doc.text((c.buyer_label || 'DLA / ZAMAWIAJĄCY').toUpperCase(), MARGIN_X, cy);
       cy += 4.5;
 
       doc.setFont(fontName, 'bold');
@@ -482,7 +498,7 @@ export async function buildOfferPdf(offer: UnifiedOffer): Promise<GeneratedPdfRe
       doc.setFont(fontName, 'bold');
       doc.setFontSize(7.5);
       doc.setTextColor(...ENCO_BLUE);
-      doc.text('PRZEDMIOT OFERTY', MARGIN_X + subjPadX, y + subjPadY + 2.2);
+      doc.text((c.subject_label || 'PRZEDMIOT OFERTY').toUpperCase(), MARGIN_X + subjPadX, y + subjPadY + 2.2);
 
       doc.setFont(fontName, 'bold');
       doc.setFontSize(10);

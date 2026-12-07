@@ -10,12 +10,16 @@ import {
   ClientRecord,
   FavoriteStationType,
   FullBackupPayload,
+  PatternStationType,
   StationFavorite,
   StationItem,
+  StationPatternRecord,
+  StationPatternsStore,
   StorageInfoResponse,
   UnifiedOffer,
 } from '../domain/types';
 import { migrateLegacyOffer, normalizeStationItem } from '../domain/migration';
+import { normalizePatternsStore } from '../domain/patterns';
 import { syncDocumentWithOffer } from '../domain/documentGenerator';
 
 async function parseJsonResponse<T>(res: Response): Promise<T> {
@@ -242,6 +246,49 @@ export async function deleteFavorite(id: string): Promise<StationFavorite[]> {
   return (Array.isArray(data.favorites) ? data.favorites : []).map(normalizeFavoriteFromServer);
 }
 
+export async function fetchPatterns(): Promise<StationPatternsStore> {
+  const res = await fetch('/api/patterns');
+  const raw = await parseJsonResponse<unknown>(res);
+  return normalizePatternsStore(raw);
+}
+
+export async function savePattern(
+  stationType: PatternStationType,
+  pattern: StationPatternRecord
+): Promise<{ pattern: StationPatternRecord; patterns: StationPatternsStore }> {
+  const res = await fetch(`/api/patterns/${encodeURIComponent(stationType)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(pattern),
+  });
+  const data = await parseJsonResponse<{
+    pattern: StationPatternRecord;
+    patterns: StationPatternsStore;
+  }>(res);
+  const normalizedStore = normalizePatternsStore(data.patterns);
+  return {
+    pattern: normalizedStore[stationType],
+    patterns: normalizedStore,
+  };
+}
+
+export async function resetPattern(
+  stationType: PatternStationType
+): Promise<{ pattern: StationPatternRecord; patterns: StationPatternsStore }> {
+  const res = await fetch(`/api/patterns/${encodeURIComponent(stationType)}/reset`, {
+    method: 'POST',
+  });
+  const data = await parseJsonResponse<{
+    pattern: StationPatternRecord;
+    patterns: StationPatternsStore;
+  }>(res);
+  const normalizedStore = normalizePatternsStore(data.patterns);
+  return {
+    pattern: normalizedStore[stationType],
+    patterns: normalizedStore,
+  };
+}
+
 export async function fetchStorageInfo(): Promise<StorageInfoResponse> {
   const res = await fetch('/api/storage-info');
   return parseJsonResponse<StorageInfoResponse>(res);
@@ -258,7 +305,7 @@ export async function restoreFullBackup(
 ): Promise<{
   status: string;
   restoredKeys: Array<
-    'constants' | 'clients' | 'authorizers' | 'favorites' | 'templates' | 'offers'
+    'constants' | 'clients' | 'authorizers' | 'favorites' | 'patterns' | 'templates' | 'offers'
   >;
   storageInfo: StorageInfoResponse;
 }> {

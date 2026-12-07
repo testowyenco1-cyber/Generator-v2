@@ -24,6 +24,17 @@ export function A4SheetFrame({
   isCoverPage = false,
   children,
 }: A4SheetFrameProps) {
+  const footerCfg = offer.documentConfig?.footer;
+  const headerDocType = offer.documentConfig?.staticTexts?.headerDocType || 'OFERTA HANDLOWA';
+  const companyName = footerCfg?.companyName || ENCO_COMPANY_SETTINGS.name;
+  const address = footerCfg?.address || ENCO_COMPANY_SETTINGS.address;
+  const nip = footerCfg?.nip || ENCO_COMPANY_SETTINGS.nip;
+  const regon = footerCfg?.regon || ENCO_COMPANY_SETTINGS.regon;
+  const phone = footerCfg?.phone || ENCO_COMPANY_SETTINGS.phoneMain;
+  const email = footerCfg?.email || ENCO_COMPANY_SETTINGS.email;
+  const website = footerCfg?.website || ENCO_COMPANY_SETTINGS.website;
+  const pageLabel = footerCfg?.pageLabel || 'Strona';
+
   return (
     <div
       className="a4-sheet"
@@ -38,7 +49,7 @@ export function A4SheetFrame({
         </div>
         <div className="text-right leading-tight">
           <div className="font-heading text-[11px] font-bold tracking-wide text-[#004a99] uppercase">
-            OFERTA HANDLOWA
+            {headerDocType}
           </div>
           <div className="mt-0.5 font-mono text-[10px] font-semibold text-slate-800 tabular-nums">
             {offer.numer_oferty || '—'}
@@ -57,16 +68,22 @@ export function A4SheetFrame({
       <footer className="a4-sheet-footer">
         <div className="text-[7.5pt] leading-snug text-slate-500 max-w-[140mm]">
           <div className="font-semibold text-slate-700">
-            {ENCO_COMPANY_SETTINGS.name} · {ENCO_COMPANY_SETTINGS.address} · NIP:{' '}
-            {ENCO_COMPANY_SETTINGS.nip} · REGON: {ENCO_COMPANY_SETTINGS.regon}
+            {[companyName, address, nip ? `NIP: ${nip}` : '', regon ? `REGON: ${regon}` : '']
+              .filter(Boolean)
+              .join(' · ')}
           </div>
           <div>
-            Tel.: {ENCO_COMPANY_SETTINGS.phoneMain} · E-mail: {ENCO_COMPANY_SETTINGS.email} ·{' '}
-            {ENCO_COMPANY_SETTINGS.website}
+            {[
+              phone ? `Tel.: ${phone}` : '',
+              email ? `E-mail: ${email}` : '',
+              website || '',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </div>
         </div>
         <div className="shrink-0 font-mono text-[8pt] font-semibold text-slate-700 tabular-nums">
-          Strona {pageNumber} z {totalPages}
+          {pageLabel} {pageNumber} z {totalPages}
         </div>
       </footer>
     </div>
@@ -98,7 +115,7 @@ export function StaticBlockView({
           <div className="flex items-start justify-between gap-6">
             <div className="min-w-0 flex-1">
               <div className="text-[7.5pt] font-bold uppercase tracking-wider text-[#004a99]">
-                DLA / ZAMAWIAJĄCY
+                {c.buyer_label || 'DLA / ZAMAWIAJĄCY'}
               </div>
               <div className="mt-1 text-[11pt] font-bold text-slate-900 leading-snug">
                 {c.klient_nazwa || '—'}
@@ -135,7 +152,7 @@ export function StaticBlockView({
           {/* Full-Width Offer Subject */}
           <div className="w-full rounded border border-[#004a99]/25 bg-slate-50/80 px-3.5 py-2.5">
             <div className="text-[7.5pt] font-bold uppercase tracking-wider text-[#004a99]">
-              PRZEDMIOT OFERTY
+              {c.subject_label || 'PRZEDMIOT OFERTY'}
             </div>
             <div className="mt-0.5 text-[10.5pt] font-bold text-slate-900 leading-snug">
               {c.dot_tekst}

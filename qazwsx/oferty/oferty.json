@@ -1,1 +1,1026 @@
-[]
+[
+  {
+    "id": "enco-u13ewhk",
+    "offer_type": "stacja_bek",
+    "numer_oferty": "L. Dz. 155/12/26",
+    "tytul_oferty": "OFERTA DO ZAKUPU",
+    "data_oferty": "7.12.2026",
+    "wersja": "01",
+    "post_temat": "",
+    "dot_tekst": "Dot. dostawy stacji transformatorowej BEK",
+    "klient_nazwa": "NOWY KLIENT SP. Z O.O.",
+    "klient_adres": "ul. Energetyków 12",
+    "klient_miejscowosc_kod": "00-001 Warszawa",
+    "klient_nip": "",
+    "klient_osoba_kontaktowa": "Jan Kowalski",
+    "klient_stanowisko": "",
+    "klient_telefon": "500 600 700",
+    "klient_email": "kontakt@nowyklient.pl",
+    "inwestycja_nazwa": "",
+    "inwestycja_lokalizacja": "",
+    "termin_dostawy": "12 tygodni od zamówienia i zatwierdzenia rysunków",
+    "warunki_dostawy": "na miejsce wskazane przez Zamawiającego (DAP)",
+    "warunki_gwarancji": "36 miesięcy",
+    "warunki_platnosci": "przelew 30 dni",
+    "waznosc_oferty": "30 dni",
+    "uwagi_handlowe": "",
+    "osoba_zatwierdzajaca": "Barbara Baprawska",
+    "osoba_zatwierdzajaca_stanowisko": "Specjalista ds. Ofertowania",
+    "osoba_zatwierdzajaca_telefon": "(22) 543 72 31",
+    "osoba_zatwierdzajaca_email": "bbaprawska@grupaenco.pl",
+    "stations": [
+      {
+        "id": "stacja-lo2nm59",
+        "post_temat": "STACJA BEK-1",
+        "offer_type": "stacja_bek",
+        "budynek": {
+          "id": "bld-1-m544haf",
+          "ilosc_sztuk": "1",
+          "typ_budynku": "BEK",
+          "wymiary_dlugosc": "2.50",
+          "wymiary_szerokosc": "3.60",
+          "wymiary_wysokosc": "2.50",
+          "wymiary_wysokosc_typ": "zewnetrzna",
+          "przepusty_nn": "16",
+          "przepusty_nn_typ": "BWS 100",
+          "przepusty_sn": "4",
+          "przepusty_sn_typ": "BWS 150",
+          "przepusty_uziemienie": "4",
+          "przepusty_uziemienie_typ": "HEA",
+          "powloka_antygraffiti": true,
+          "kolor_obudowa": "RAL 7035 (szary)",
+          "kolor_slusarka": "RAL 7016 (antracyt)",
+          "kolor_dach": "RAL 7016",
+          "kolor_drzwi_kraty": "RAL 7016",
+          "drzwi_typ_ilosc": "2 x drzwi dwuskrzydłowe stalowe EI 60 z kratkami nawiewnymi oraz demontowalny świetlik dachowy",
+          "drzwi_rozmiary": "standardowe",
+          "drzwi_ei": "EI 120 / standard",
+          "kraty_typ_ilosc": "1 szt. wkomponowana w skrzydło",
+          "wentylatory_nawiew": "1",
+          "wentylatory_wywiew": "1",
+          "konstrukcja_budynku": "żelbetowa z betonu C35/45",
+          "sciany_rei120_ilosc": "0",
+          "sciany_rei_klasa": "REI 120",
+          "dach_rei120": false,
+          "dach_rei_klasa": "REI 120",
+          "typ_dachu": "kopertowy",
+          "dodatkowe_punkty": []
+        },
+        "budynki": [
+          {
+            "id": "bld-1-m544haf",
+            "ilosc_sztuk": "1",
+            "typ_budynku": "BEK",
+            "wymiary_dlugosc": "2.50",
+            "wymiary_szerokosc": "3.60",
+            "wymiary_wysokosc": "2.50",
+            "wymiary_wysokosc_typ": "zewnetrzna",
+            "przepusty_nn": "16",
+            "przepusty_nn_typ": "BWS 100",
+            "przepusty_sn": "4",
+            "przepusty_sn_typ": "BWS 150",
+            "przepusty_uziemienie": "4",
+            "przepusty_uziemienie_typ": "HEA",
+            "powloka_antygraffiti": true,
+            "kolor_obudowa": "RAL 7035 (szary)",
+            "kolor_slusarka": "RAL 7016 (antracyt)",
+            "kolor_dach": "RAL 7016",
+            "kolor_drzwi_kraty": "RAL 7016",
+            "drzwi_typ_ilosc": "2 x drzwi dwuskrzydłowe stalowe EI 60 z kratkami nawiewnymi oraz demontowalny świetlik dachowy",
+            "drzwi_rozmiary": "standardowe",
+            "drzwi_ei": "EI 120 / standard",
+            "kraty_typ_ilosc": "1 szt. wkomponowana w skrzydło",
+            "wentylatory_nawiew": "1",
+            "wentylatory_wywiew": "1",
+            "konstrukcja_budynku": "żelbetowa z betonu C35/45",
+            "sciany_rei120_ilosc": "0",
+            "sciany_rei_klasa": "REI 120",
+            "dach_rei120": false,
+            "dach_rei_klasa": "REI 120",
+            "typ_dachu": "kopertowy",
+            "dodatkowe_punkty": []
+          }
+        ],
+        "rozdzielnica_sn": {
+          "id": "mv-1-a0qvwva",
+          "ilosc_sztuk": "1",
+          "typ": "Siemens",
+          "typ_custom_opis": "Siemens 8DJH w układzie IIIQ - 24kV, 630A, 20kA/1s",
+          "izolacja": "gazowa SF6",
+          "ilosc_pol": "4-polowa",
+          "pol_liniowe": "",
+          "pol_transformatorowe": "",
+          "pol_niestandardowe": "",
+          "parametry": "24 kV, 630 A, 20 kA/1s",
+          "pola": [
+            {
+              "id": "sn-pole-1-8lwq7cb",
+              "nazwa": "Pole liniowe",
+              "ilosc": "3",
+              "wyposazenie": "rozłącznik z uziemnikiem, napęd silnikowy 24 V DC, wskaźnik obecności napięcia, styki pomocnicze, przełączniki sterowania, wskaźniki przepływu prądu zwarciowego CPZ-4s"
+            },
+            {
+              "id": "sn-pole-2-02wpdi3",
+              "nazwa": "Pole transformatorowe",
+              "ilosc": "1",
+              "wyposazenie": "rozłącznik z uziemnikiem i bezpiecznikami, napęd ręczny, wskaźnik obecności napięcia, styki pomocnicze"
+            }
+          ],
+          "dodatkowe_wyposazenie": [
+            "czujnik ciśnienia gazu ze stykiem",
+            "uzgadniacz faz"
+          ]
+        },
+        "rozdzielnice_sn": [
+          {
+            "id": "mv-1-a0qvwva",
+            "ilosc_sztuk": "1",
+            "typ": "Siemens",
+            "typ_custom_opis": "Siemens 8DJH w układzie IIIQ - 24kV, 630A, 20kA/1s",
+            "izolacja": "gazowa SF6",
+            "ilosc_pol": "4-polowa",
+            "pol_liniowe": "",
+            "pol_transformatorowe": "",
+            "pol_niestandardowe": "",
+            "parametry": "24 kV, 630 A, 20 kA/1s",
+            "pola": [
+              {
+                "id": "sn-pole-1-8lwq7cb",
+                "nazwa": "Pole liniowe",
+                "ilosc": "3",
+                "wyposazenie": "rozłącznik z uziemnikiem, napęd silnikowy 24 V DC, wskaźnik obecności napięcia, styki pomocnicze, przełączniki sterowania, wskaźniki przepływu prądu zwarciowego CPZ-4s"
+              },
+              {
+                "id": "sn-pole-2-02wpdi3",
+                "nazwa": "Pole transformatorowe",
+                "ilosc": "1",
+                "wyposazenie": "rozłącznik z uziemnikiem i bezpiecznikami, napęd ręczny, wskaźnik obecności napięcia, styki pomocnicze"
+              }
+            ],
+            "dodatkowe_wyposazenie": [
+              "czujnik ciśnienia gazu ze stykiem",
+              "uzgadniacz faz"
+            ]
+          }
+        ],
+        "rozdzielnica_nn": {
+          "id": "lv-1-r8yiifn",
+          "ilosc_sztuk": "1",
+          "ilosc_pol": "16",
+          "rozlacznik_zasilajacy": "1600A",
+          "rozlacznik_niestandardowy_opis": "SIRCO 1600A w polu zasilającym",
+          "typ_pola_odplywowego": "ARS2 400A",
+          "przydzial_630a": "",
+          "przydzial_400a": "",
+          "technologia_smart": true,
+          "custom_punkty": [],
+          "pola": [
+            {
+              "id": "nn-pole-1-4tdq75j",
+              "nazwa": "Pole zasilające",
+              "parametry": "Rozłącznik: SIRCO 1600A",
+              "ilosc": "1"
+            },
+            {
+              "id": "nn-pole-2-9tzd5yu",
+              "nazwa": "Pola odpływowe (bez wkładek bezpiecznikowych)",
+              "parametry": "ARS2 400A",
+              "ilosc": "16"
+            },
+            {
+              "id": "nn-pole-3-gawsrw6",
+              "nazwa": "Przekładniki prądowe",
+              "parametry": "wzorcowane do układu pomiarowego",
+              "ilosc": "1 kpl."
+            },
+            {
+              "id": "nn-pole-4-ifo3gl7",
+              "nazwa": "Zasilanie potrzeb własnych stacji",
+              "parametry": "standardowe (zabezpieczenie nadprądowe)",
+              "ilosc": "1"
+            }
+          ]
+        },
+        "rozdzielnice_nn": [
+          {
+            "id": "lv-1-r8yiifn",
+            "ilosc_sztuk": "1",
+            "ilosc_pol": "16",
+            "rozlacznik_zasilajacy": "1600A",
+            "rozlacznik_niestandardowy_opis": "SIRCO 1600A w polu zasilającym",
+            "typ_pola_odplywowego": "ARS2 400A",
+            "przydzial_630a": "",
+            "przydzial_400a": "",
+            "technologia_smart": true,
+            "custom_punkty": [],
+            "pola": [
+              {
+                "id": "nn-pole-1-4tdq75j",
+                "nazwa": "Pole zasilające",
+                "parametry": "Rozłącznik: SIRCO 1600A",
+                "ilosc": "1"
+              },
+              {
+                "id": "nn-pole-2-9tzd5yu",
+                "nazwa": "Pola odpływowe (bez wkładek bezpiecznikowych)",
+                "parametry": "ARS2 400A",
+                "ilosc": "16"
+              },
+              {
+                "id": "nn-pole-3-gawsrw6",
+                "nazwa": "Przekładniki prądowe",
+                "parametry": "wzorcowane do układu pomiarowego",
+                "ilosc": "1 kpl."
+              },
+              {
+                "id": "nn-pole-4-ifo3gl7",
+                "nazwa": "Zasilanie potrzeb własnych stacji",
+                "parametry": "standardowe (zabezpieczenie nadprądowe)",
+                "ilosc": "1"
+              }
+            ]
+          }
+        ],
+        "telemechanika": {
+          "wlaczone": true,
+          "wariant": "Szafa telemechaniki - ze sterownikiem",
+          "sterownik": "Szafa telemechaniki - ze sterownikiem",
+          "sensory": ""
+        },
+        "potrzeby_wlasne": {
+          "wlaczone": false,
+          "opis": "Rozdzielnica potrzeb własnych wraz z transformatorem potrzeb własnych"
+        },
+        "polaczenia_kablowe": {
+          "most_sn": "Zestaw mostu kablowego SN kabel 3 x YHAKXS 1x120mm²",
+          "most_nn": "Podwójny most kablowy nN kabel 8 x 2 x YKXS 1x240mm²",
+          "inne": "Układ oświetlenia LED, uziemienia główne i dodatkowe szafy telemechaniki"
+        },
+        "dodatkowe_elementy": {
+          "items": [
+            {
+              "id": "ext-ow842sj",
+              "tekst": "Dostawa stacji na plac budowy"
+            },
+            {
+              "id": "ext-wahvj6u",
+              "tekst": "Szafa telemechaniki, sensory prądowe i napięciowe"
+            },
+            {
+              "id": "ext-whhs3e2",
+              "tekst": "Edycja kanału i testy telemechaniki"
+            },
+            {
+              "id": "ext-mbxe04u",
+              "tekst": "Zewnętrzny maszt antenowy składany, maszt uziemiający."
+            }
+          ],
+          "selected": [
+            "Dostawa stacji na plac budowy",
+            "Szafa telemechaniki, sensory prądowe i napięciowe",
+            "Edycja kanału i testy telemechaniki",
+            "Zewnętrzny maszt antenowy składany, maszt uziemiający."
+          ],
+          "custom": ""
+        },
+        "dostawa_nie_obejmuje": {
+          "items": [
+            {
+              "id": "exc-n5ztgo8",
+              "tekst": "Dostawy i montażu transformatora"
+            },
+            {
+              "id": "exc-tawokqi",
+              "tekst": "Przygotowania wykopu, rozładunku stacji i posadowienia w wykopie"
+            },
+            {
+              "id": "exc-3lwu2v8",
+              "tekst": "Wykonania otoku uziemiającego"
+            }
+          ],
+          "selected": [
+            "Dostawy i montażu transformatora",
+            "Przygotowania wykopu, rozładunku stacji i posadowienia w wykopie",
+            "Wykonania otoku uziemiającego"
+          ],
+          "custom": ""
+        },
+        "cena": {
+          "cena_netto": "0",
+          "cena_brutto": "0",
+          "waluta": "PLN"
+        },
+        "pomin_budynek_stacji": false,
+        "pomin_rozdzielnice_SN": false,
+        "pomin_rozdzielnice_NN": false,
+        "pomin_telemechanike": false,
+        "pomin_polaczenia_kablowe": false,
+        "pomin_tablice_licznikowa": false,
+        "documentConfig": {
+          "stationSectionOrder": [
+            "building",
+            "tele",
+            "sn",
+            "nn",
+            "metering",
+            "auxpower",
+            "cables",
+            "extras",
+            "exclusions",
+            "price"
+          ],
+          "closingSectionOrder": [
+            "summary",
+            "commercial_terms",
+            "authorization"
+          ],
+          "headings": {
+            "buildingTitle": "OBUDOWA / BUDYNEK STACJI",
+            "buildingMultiTitle": "OBUDOWY / BUDYNKI STACJI",
+            "snTitle": "ROZDZIELNICA SN — WZÓR BEK TEST",
+            "snMultiTitle": "ROZDZIELNICE SN",
+            "snExtrasTitle": "Pozostałe elementy wyposażenia SN",
+            "nnTitle": "ROZDZIELNICA nN",
+            "nnMultiTitle": "ROZDZIELNICE nN",
+            "meteringTitle": "TABLICA LICZNIKOWA / POMIAR",
+            "auxpowerTitle": "ROZDZIELNICA POTRZEB WŁASNYCH + TRANSFORMATOR POTRZEB WŁASNYCH",
+            "teleTitle": "TELEMECHANIKA I TELEMETRIA",
+            "cablesTitle": "MOSTY I POŁĄCZENIA KABLOWE",
+            "extrasTitle": "DOSTAWA OBEJMUJE",
+            "exclusionsTitle": "DOSTAWA NIE OBEJMUJE",
+            "summaryHeading": "ZESTAWIENIE OFERTOWE POZYCJI I WARTOŚCI",
+            "commercialTermsHeading": "OGÓLNE WARUNKI HANDLOWE",
+            "authorizationHeading": "Ofertę autoryzował"
+          },
+          "staticTexts": {
+            "headerDocType": "OFERTA HANDLOWA",
+            "coverBuyerLabel": "DLA / ZAMAWIAJĄCY",
+            "coverSubjectLabel": "PRZEDMIOT OFERTY",
+            "offerTitleDefault": "OFERTA DO ZAKUPU",
+            "introTextDefault": "",
+            "buildingFoundationLabel": "Fundament",
+            "buildingFoundationText": "monolityczny z wydzieloną misą olejową i systemem przepustów",
+            "showBuildingFoundation": true,
+            "buildingInternalInstText": "Wewnętrzna instalacja uziemiająca i oświetleniowa",
+            "showBuildingInternalInst": true,
+            "buildingAntigraffitiText": "Powłoka antygraffiti na elewacji zewnętrznej w standardzie",
+            "buildingConduitsHeading": "Przepusty kablowe",
+            "buildingRalHeading": "Kolorystyka RAL",
+            "buildingDoorsHeading": "Stolarka drzwiowa i kratki wentylacyjne",
+            "meteringDefaultText": "Zintegrowana tablica licznikowa uchylna z listwą kontrolno-pomiarową (SKa), przygotowana fabrycznie pod montaż układów pomiarowych ZE.",
+            "commercialClosingNote": "Mamy nadzieję, że przedstawiona oferta spełni Państwa wymagania techniczne i handlowe. Z przyjemnością odpowiemy na dodatkowe pytania.",
+            "authStampLabel": "Dokument elektroniczny ENCO",
+            "authSignatureLabel": "Podpis i pieczątka",
+            "itemPriceLabelDefault": "Cena pozycji netto:",
+            "totalsNettoLabelDefault": "ŁĄCZNA WARTOŚĆ OFERTY NETTO:",
+            "totalsMultiNettoLabelDefault": "ŁĄCZNA WARTOŚĆ NETTO CAŁOŚCI OFEROWANYCH URZĄDZEŃ:"
+          },
+          "footer": {
+            "companyName": "ENCO TEST BEK SP. Z O.O.",
+            "shortName": "ENCO",
+            "address": "ul. Postępu 13, 02-676 Warszawa",
+            "nip": "5260208154",
+            "regon": "001386579",
+            "phone": "+48 22 543 72 00",
+            "email": "enco@grupaenco.pl",
+            "website": "www.grupaenco.pl",
+            "pageLabel": "Strona"
+          }
+        }
+      }
+    ],
+    "documentState": {
+      "blocks": [
+        {
+          "kind": "cover",
+          "keepWithNext": false,
+          "cover": {
+            "numer_oferty": "L. Dz. 155/12/26",
+            "data_oferty": "7.12.2026",
+            "klient_nazwa": "NOWY KLIENT SP. Z O.O.",
+            "klient_adres": "ul. Energetyków 12",
+            "klient_miejscowosc_kod": "00-001 Warszawa",
+            "klient_osoba_kontaktowa": "Jan Kowalski",
+            "klient_telefon": "500 600 700",
+            "klient_email": "kontakt@nowyklient.pl",
+            "dot_tekst": "Dot. dostawy stacji transformatorowej BEK",
+            "tytul_oferty": "OFERTA DO ZAKUPU",
+            "wstep_tekst": "ENCO Sp. z o.o. niniejszym składa ofertę do zakupu na dostawę stacji transformatorowej, zgodnie z przedstawionymi założeniami i poniższym opisem technicznym.",
+            "summaryRows": [],
+            "totalNettoFormatted": "0,00 zł",
+            "totalVatFormatted": "0,00 zł",
+            "totalBruttoFormatted": "0,00 zł",
+            "waznosc_oferty": "30 dni"
+          },
+          "id": "blk-0xzwyv9",
+          "sourceKey": "cover",
+          "lastSyncedHash": "3f0b5d7b",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "station_banner",
+          "keepWithNext": true,
+          "title": "OPIS TECHNICZNY DLA POZYCJI 1: STACJA BEK (STACJA BEK-1)",
+          "subtitle": "STACJA BEK-1",
+          "id": "blk-13n6vvi",
+          "sourceKey": "station:stacja-lo2nm59:banner",
+          "lastSyncedHash": "e941828f",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "heading",
+          "level": 2,
+          "keepWithNext": true,
+          "title": "01 — OBUDOWA / BUDYNEK STACJI (BEK)",
+          "id": "blk-mwq8at9",
+          "sourceKey": "station:stacja-lo2nm59:building:heading",
+          "lastSyncedHash": "61ce89c3",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "bullet_list",
+          "keepWithNext": false,
+          "items": [
+            {
+              "id": "b-constr",
+              "label": "Konstrukcja budynku",
+              "text": "żelbetowa z betonu C35/45"
+            },
+            {
+              "id": "b-dims",
+              "label": "Wymiary",
+              "text": "2.50 m × 3.60 m × 2.50 m (wys. zewnętrzna)"
+            },
+            {
+              "id": "b-roof",
+              "label": "Dach",
+              "text": "kopertowy dach betonowy"
+            },
+            {
+              "id": "b-found",
+              "label": "Fundament",
+              "text": "monolityczny z wydzieloną misą olejową i systemem przepustów"
+            },
+            {
+              "id": "b-conduits-heading",
+              "label": "Przepusty kablowe",
+              "text": "",
+              "level": 0
+            },
+            {
+              "id": "b-conduits-nn",
+              "label": "nN",
+              "text": "16× BWS 100",
+              "level": 1
+            },
+            {
+              "id": "b-conduits-sn",
+              "label": "SN",
+              "text": "4× BWS 150",
+              "level": 1
+            },
+            {
+              "id": "b-conduits-earth",
+              "label": "Uziemienie",
+              "text": "4× HEA",
+              "level": 1
+            },
+            {
+              "id": "b-inst",
+              "text": "Wewnętrzna instalacja uziemiająca i oświetleniowa"
+            },
+            {
+              "id": "b-graffiti",
+              "text": "Powłoka antygraffiti na elewacji zewnętrznej w standardzie"
+            },
+            {
+              "id": "b-ral-heading",
+              "label": "Kolorystyka RAL",
+              "text": "",
+              "level": 0
+            },
+            {
+              "id": "b-ral-obudowa",
+              "label": "Obudowa",
+              "text": "RAL 7035 (szary)",
+              "level": 1
+            },
+            {
+              "id": "b-ral-stolarka",
+              "label": "Stolarka i drzwi",
+              "text": "RAL 7016 (antracyt)",
+              "level": 1
+            },
+            {
+              "id": "b-ral-dach",
+              "label": "Dach",
+              "text": "RAL 7016",
+              "level": 1
+            },
+            {
+              "id": "b-door-heading",
+              "label": "Stolarka drzwiowa i kratki wentylacyjne",
+              "text": "",
+              "level": 0
+            },
+            {
+              "id": "b-door-0",
+              "text": "2 x drzwi dwuskrzydłowe stalowe EI 60 z kratkami nawiewnymi oraz demontowalny świetlik dachowy",
+              "level": 1
+            },
+            {
+              "id": "b-fans",
+              "label": "Wentylacja mechaniczna",
+              "text": "nawiew: 1 szt., wywiew: 1 szt."
+            }
+          ],
+          "id": "blk-w4xzar3",
+          "sourceKey": "station:stacja-lo2nm59:building:list",
+          "lastSyncedHash": "e4eace0b",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "heading",
+          "level": 2,
+          "keepWithNext": true,
+          "title": "02 — TELEMECHANIKA I TELEMETRIA",
+          "id": "blk-55nw1i0",
+          "sourceKey": "station:stacja-lo2nm59:tele:heading",
+          "lastSyncedHash": "861e4c6b",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "paragraph",
+          "tone": "info",
+          "keepWithNext": false,
+          "text": "Szafa telemechaniki - ze sterownikiem",
+          "id": "blk-jzi6erg",
+          "sourceKey": "station:stacja-lo2nm59:tele:body",
+          "lastSyncedHash": "ee46203b",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "heading",
+          "level": 2,
+          "keepWithNext": true,
+          "title": "03 — ROZDZIELNICA SN — WZÓR BEK TEST (4 pola) — Siemens 8DJH w układzie IIIQ - 24kV, 630A, 20kA/1s",
+          "subtitle": "24 kV, 630 A, 20 kA/1s · Izolacja: gazowa SF6",
+          "id": "blk-4vzvgyr",
+          "sourceKey": "station:stacja-lo2nm59:sn:heading",
+          "lastSyncedHash": "5213f83",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "table",
+          "keepWithNext": false,
+          "table": {
+            "headers": [
+              "Nazwa pola SN",
+              "Ilość",
+              "Wyposażenie i parametry aparatu"
+            ],
+            "columnAligns": [
+              "left",
+              "center",
+              "left"
+            ],
+            "hideHeader": true,
+            "rows": [
+              [
+                "Pole liniowe",
+                "3 szt.",
+                "rozłącznik z uziemnikiem, napęd silnikowy 24 V DC, wskaźnik obecności napięcia, styki pomocnicze, przełączniki sterowania, wskaźniki przepływu prądu zwarciowego CPZ-4s"
+              ],
+              [
+                "Pole transformatorowe",
+                "1 szt.",
+                "rozłącznik z uziemnikiem i bezpiecznikami, napęd ręczny, wskaźnik obecności napięcia, styki pomocnicze"
+              ]
+            ]
+          },
+          "id": "blk-5efjcby",
+          "sourceKey": "station:stacja-lo2nm59:sn:table",
+          "lastSyncedHash": "db094a9",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "bullet_list",
+          "keepWithNext": false,
+          "title": "Pozostałe elementy wyposażenia SN",
+          "items": [
+            {
+              "id": "sn-ex-0",
+              "text": "czujnik ciśnienia gazu ze stykiem",
+              "accent": "blue"
+            },
+            {
+              "id": "sn-ex-1",
+              "text": "uzgadniacz faz",
+              "accent": "blue"
+            }
+          ],
+          "id": "blk-75u37o0",
+          "sourceKey": "station:stacja-lo2nm59:sn:extras",
+          "lastSyncedHash": "b70cc3f8",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "heading",
+          "level": 2,
+          "keepWithNext": true,
+          "title": "04 — ROZDZIELNICA nN (16 pól odpływowych)",
+          "id": "blk-q4sar6p",
+          "sourceKey": "station:stacja-lo2nm59:nn:heading",
+          "lastSyncedHash": "87c9ae65",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "table",
+          "keepWithNext": false,
+          "table": {
+            "headers": [
+              "Sekcja / Pole nN",
+              "Aparatura / Parametry",
+              "Ilość"
+            ],
+            "columnAligns": [
+              "left",
+              "left",
+              "center"
+            ],
+            "hideHeader": true,
+            "rows": [
+              [
+                "Pole zasilające",
+                "Rozłącznik: SIRCO 1600A",
+                "1"
+              ],
+              [
+                "Pola odpływowe (bez wkładek bezpiecznikowych)",
+                "ARS2 400A",
+                "16"
+              ],
+              [
+                "Przekładniki prądowe",
+                "wzorcowane do układu pomiarowego",
+                "1 kpl."
+              ],
+              [
+                "Zasilanie potrzeb własnych stacji",
+                "standardowe (zabezpieczenie nadprądowe)",
+                "1"
+              ]
+            ]
+          },
+          "id": "blk-wp0wqbs",
+          "sourceKey": "station:stacja-lo2nm59:nn:table",
+          "lastSyncedHash": "bef159a0",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "heading",
+          "level": 2,
+          "keepWithNext": true,
+          "title": "05 — TABLICA LICZNIKOWA / POMIAR",
+          "id": "blk-c5g1py3",
+          "sourceKey": "station:stacja-lo2nm59:metering:heading",
+          "lastSyncedHash": "7066bf52",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "paragraph",
+          "keepWithNext": false,
+          "text": "Zintegrowana tablica licznikowa uchylna z listwą kontrolno-pomiarową (SKa), przygotowana fabrycznie pod montaż układów pomiarowych ZE.",
+          "id": "blk-5sqmhx4",
+          "sourceKey": "station:stacja-lo2nm59:metering:body",
+          "lastSyncedHash": "5d9963c0",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "heading",
+          "level": 2,
+          "keepWithNext": true,
+          "title": "06 — MOSTY I POŁĄCZENIA KABLOWE",
+          "id": "blk-aaka8c8",
+          "sourceKey": "station:stacja-lo2nm59:cables:heading",
+          "lastSyncedHash": "78a9c83",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "bullet_list",
+          "keepWithNext": false,
+          "items": [
+            {
+              "id": "k-sn",
+              "label": "Most kablowy SN",
+              "text": "Zestaw mostu kablowego SN kabel 3 x YHAKXS 1x120mm²"
+            },
+            {
+              "id": "k-nn",
+              "label": "Most kablowy nN",
+              "text": "Podwójny most kablowy nN kabel 8 x 2 x YKXS 1x240mm²"
+            },
+            {
+              "id": "k-in-0",
+              "text": "Układ oświetlenia LED, uziemienia główne i dodatkowe szafy telemechaniki"
+            }
+          ],
+          "id": "blk-r3x34rc",
+          "sourceKey": "station:stacja-lo2nm59:cables:list",
+          "lastSyncedHash": "3d4dff68",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "heading",
+          "level": 2,
+          "keepWithNext": true,
+          "title": "07 — DOSTAWA OBEJMUJE",
+          "id": "blk-4ejyefa",
+          "sourceKey": "station:stacja-lo2nm59:extras:heading",
+          "lastSyncedHash": "f9405e20",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "bullet_list",
+          "keepWithNext": false,
+          "items": [
+            {
+              "id": "ext-0",
+              "text": "Dostawa stacji na plac budowy",
+              "accent": "emerald"
+            },
+            {
+              "id": "ext-1",
+              "text": "Szafa telemechaniki, sensory prądowe i napięciowe",
+              "accent": "emerald"
+            },
+            {
+              "id": "ext-2",
+              "text": "Edycja kanału i testy telemechaniki",
+              "accent": "emerald"
+            },
+            {
+              "id": "ext-3",
+              "text": "Zewnętrzny maszt antenowy składany, maszt uziemiający.",
+              "accent": "emerald"
+            }
+          ],
+          "id": "blk-ca7ygx4",
+          "sourceKey": "station:stacja-lo2nm59:extras:list",
+          "lastSyncedHash": "fc06a4b4",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "heading",
+          "level": 3,
+          "keepWithNext": true,
+          "title": "DOSTAWA NIE OBEJMUJE",
+          "id": "blk-s3c442d",
+          "sourceKey": "station:stacja-lo2nm59:exclusions:heading",
+          "lastSyncedHash": "77088b0",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "bullet_list",
+          "tone": "warning",
+          "keepWithNext": false,
+          "items": [
+            {
+              "id": "exc-0",
+              "text": "Dostawy i montażu transformatora",
+              "accent": "rose"
+            },
+            {
+              "id": "exc-1",
+              "text": "Przygotowania wykopu, rozładunku stacji i posadowienia w wykopie",
+              "accent": "rose"
+            },
+            {
+              "id": "exc-2",
+              "text": "Wykonania otoku uziemiającego",
+              "accent": "rose"
+            }
+          ],
+          "id": "blk-8zy661u",
+          "sourceKey": "station:stacja-lo2nm59:exclusions:list",
+          "lastSyncedHash": "325741c9",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "price_box",
+          "keepWithNext": false,
+          "priceBox": {
+            "label": "Cena pozycji netto:",
+            "subLabel": "(OPIS TECHNICZNY DLA POZYCJI 1: STACJA BEK (STACJA BEK-1))",
+            "nettoFormatted": "0,00 zł netto"
+          },
+          "id": "blk-efxu77v",
+          "sourceKey": "station:stacja-lo2nm59:price",
+          "lastSyncedHash": "987ca26d",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "heading",
+          "level": 2,
+          "keepWithNext": true,
+          "title": "ZESTAWIENIE OFERTOWE POZYCJI I WARTOŚCI",
+          "id": "blk-6lhug05",
+          "sourceKey": "summary:heading",
+          "lastSyncedHash": "5539e030",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "table",
+          "keepWithNext": false,
+          "table": {
+            "headers": [
+              "Lp.",
+              "Pozycja / Oznaczenie stacji",
+              "Typ i wymiary",
+              "Wartość netto"
+            ],
+            "columnAligns": [
+              "center",
+              "left",
+              "left",
+              "right"
+            ],
+            "rows": [
+              [
+                "1",
+                "OPIS TECHNICZNY DLA POZYCJI 1: STACJA BEK (STACJA BEK-1)",
+                "BEK · 2.50×3.60×2.50 m",
+                "0,00 zł"
+              ]
+            ]
+          },
+          "id": "blk-zejw2l1",
+          "sourceKey": "summary:table",
+          "lastSyncedHash": "23624714",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "totals_box",
+          "keepWithNext": false,
+          "totalsBox": {
+            "label": "ŁĄCZNA WARTOŚĆ OFERTY NETTO:",
+            "nettoFormatted": "0"
+          },
+          "id": "blk-do2lu3p",
+          "sourceKey": "summary:totals",
+          "lastSyncedHash": "1df3702b",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "commercial_terms",
+          "keepWithNext": true,
+          "commercialTerms": {
+            "heading": "OGÓLNE WARUNKI HANDLOWE",
+            "items": [
+              {
+                "label": "Termin dostawy",
+                "value": "12 tygodni od zamówienia i zatwierdzenia rysunków"
+              },
+              {
+                "label": "Warunki dostawy",
+                "value": "na miejsce wskazane przez Zamawiającego (DAP)"
+              },
+              {
+                "label": "Warunki gwarancji",
+                "value": "36 miesięcy"
+              },
+              {
+                "label": "Warunki płatności",
+                "value": "przelew 30 dni"
+              },
+              {
+                "label": "Ważność oferty",
+                "value": "30 dni"
+              }
+            ],
+            "closingNote": "Mamy nadzieję, że przedstawiona oferta spełni Państwa wymagania techniczne i handlowe. Z przyjemnością odpowiemy na dodatkowe pytania."
+          },
+          "id": "blk-bithd3d",
+          "sourceKey": "closing:owh",
+          "lastSyncedHash": "2b4fe165",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        },
+        {
+          "kind": "authorization",
+          "keepWithNext": false,
+          "authorization": {
+            "heading": "Ofertę autoryzował",
+            "person": "Barbara Baprawska",
+            "role": "Specjalista ds. Ofertowania",
+            "phone": "(22) 543 72 31",
+            "email": "bbaprawska@grupaenco.pl",
+            "stampLabel": "Dokument elektroniczny ENCO",
+            "signatureLabel": "Podpis i pieczątka"
+          },
+          "id": "blk-o66zlvq",
+          "sourceKey": "closing:auth",
+          "lastSyncedHash": "20bb5718",
+          "isManuallyEdited": false,
+          "pageBreakBefore": false
+        }
+      ]
+    },
+    "wstep_tekst": "",
+    "documentConfig": {
+      "stationSectionOrder": [
+        "building",
+        "tele",
+        "sn",
+        "nn",
+        "metering",
+        "auxpower",
+        "cables",
+        "extras",
+        "exclusions",
+        "price"
+      ],
+      "closingSectionOrder": [
+        "summary",
+        "commercial_terms",
+        "authorization"
+      ],
+      "headings": {
+        "buildingTitle": "OBUDOWA / BUDYNEK STACJI",
+        "buildingMultiTitle": "OBUDOWY / BUDYNKI STACJI",
+        "snTitle": "ROZDZIELNICA SN — WZÓR BEK TEST",
+        "snMultiTitle": "ROZDZIELNICE SN",
+        "snExtrasTitle": "Pozostałe elementy wyposażenia SN",
+        "nnTitle": "ROZDZIELNICA nN",
+        "nnMultiTitle": "ROZDZIELNICE nN",
+        "meteringTitle": "TABLICA LICZNIKOWA / POMIAR",
+        "auxpowerTitle": "ROZDZIELNICA POTRZEB WŁASNYCH + TRANSFORMATOR POTRZEB WŁASNYCH",
+        "teleTitle": "TELEMECHANIKA I TELEMETRIA",
+        "cablesTitle": "MOSTY I POŁĄCZENIA KABLOWE",
+        "extrasTitle": "DOSTAWA OBEJMUJE",
+        "exclusionsTitle": "DOSTAWA NIE OBEJMUJE",
+        "summaryHeading": "ZESTAWIENIE OFERTOWE POZYCJI I WARTOŚCI",
+        "commercialTermsHeading": "OGÓLNE WARUNKI HANDLOWE",
+        "authorizationHeading": "Ofertę autoryzował"
+      },
+      "staticTexts": {
+        "headerDocType": "OFERTA HANDLOWA",
+        "coverBuyerLabel": "DLA / ZAMAWIAJĄCY",
+        "coverSubjectLabel": "PRZEDMIOT OFERTY",
+        "offerTitleDefault": "OFERTA DO ZAKUPU",
+        "introTextDefault": "",
+        "buildingFoundationLabel": "Fundament",
+        "buildingFoundationText": "monolityczny z wydzieloną misą olejową i systemem przepustów",
+        "showBuildingFoundation": true,
+        "buildingInternalInstText": "Wewnętrzna instalacja uziemiająca i oświetleniowa",
+        "showBuildingInternalInst": true,
+        "buildingAntigraffitiText": "Powłoka antygraffiti na elewacji zewnętrznej w standardzie",
+        "buildingConduitsHeading": "Przepusty kablowe",
+        "buildingRalHeading": "Kolorystyka RAL",
+        "buildingDoorsHeading": "Stolarka drzwiowa i kratki wentylacyjne",
+        "meteringDefaultText": "Zintegrowana tablica licznikowa uchylna z listwą kontrolno-pomiarową (SKa), przygotowana fabrycznie pod montaż układów pomiarowych ZE.",
+        "commercialClosingNote": "Mamy nadzieję, że przedstawiona oferta spełni Państwa wymagania techniczne i handlowe. Z przyjemnością odpowiemy na dodatkowe pytania.",
+        "authStampLabel": "Dokument elektroniczny ENCO",
+        "authSignatureLabel": "Podpis i pieczątka",
+        "itemPriceLabelDefault": "Cena pozycji netto:",
+        "totalsNettoLabelDefault": "ŁĄCZNA WARTOŚĆ OFERTY NETTO:",
+        "totalsMultiNettoLabelDefault": "ŁĄCZNA WARTOŚĆ NETTO CAŁOŚCI OFEROWANYCH URZĄDZEŃ:"
+      },
+      "footer": {
+        "companyName": "ENCO TEST BEK SP. Z O.O.",
+        "shortName": "ENCO",
+        "address": "ul. Postępu 13, 02-676 Warszawa",
+        "nip": "5260208154",
+        "regon": "001386579",
+        "phone": "+48 22 543 72 00",
+        "email": "enco@grupaenco.pl",
+        "website": "www.grupaenco.pl",
+        "pageLabel": "Strona"
+      }
+    },
+    "updatedAt": "2026-12-07T07:13:54.255Z"
+  }
+]

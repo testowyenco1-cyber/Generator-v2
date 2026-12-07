@@ -4,12 +4,25 @@
  */
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, GripVertical, Plus, Sparkles, Trash2 } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  BookOpen,
+  ChevronDown,
+  GripVertical,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { ConstantLists } from '../../../domain/constants';
 import { StationItem } from '../../../domain/types';
 import { makeId } from '../../../domain/migration';
 import {
   addScopeItem,
+  addScopeItemFromDictionary,
+  filterScopeDictionary,
   getScopeSectionItems,
   moveScopeItemDown,
   moveScopeItemUp,
@@ -109,8 +122,14 @@ export default function TeleCablesSection({
     overIndex: number;
   } | null>(null);
   const [pendingFocusId, setPendingFocusId] = useState<string | null>(null);
+  const [openPickerField, setOpenPickerField] = useState<ScopeFieldKey | null>(null);
+  const [pickerSearch, setPickerSearch] = useState('');
   const itemRowRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const textareaRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
+  const pickerContainerRefs = useRef<Record<ScopeFieldKey, HTMLDivElement | null>>({
+    dodatkowe_elementy: null,
+    dostawa_nie_obejmuje: null,
+  });
 
   useEffect(() => {
     if (!pendingFocusId) return;
@@ -121,14 +140,48 @@ export default function TeleCablesSection({
     }
   }, [pendingFocusId, station.dodatkowe_elementy, station.dostawa_nie_obejmuje]);
 
-  const handleAddScopeItem = (field: ScopeFieldKey) => {
+  useEffect(() => {
+    if (!openPickerField) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      const container = pickerContainerRefs.current[openPickerField];
+      if (container && !container.contains(event.target as Node)) {
+        setOpenPickerField(null);
+        setPickerSearch('');
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpenPickerField(null);
+        setPickerSearch('');
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openPickerField]);
+
+  const handleAddScopeItem = (field: ScopeFieldKey, initialText = '') => {
     const prefix = field === 'dodatkowe_elementy' ? 'ext' : 'exc';
     const newId = makeId(prefix);
     onChangeStation({
       ...station,
-      [field]: addScopeItem(station[field], newId, '', prefix),
+      [field]: addScopeItem(station[field], newId, initialText, prefix),
     });
-    setPendingFocusId(newId);
+    if (!initialText) {
+      setPendingFocusId(newId);
+    }
+  };
+
+  const handleAddScopeItemFromDictionary = (field: ScopeFieldKey, entryText: string) => {
+    const prefix = field === 'dodatkowe_elementy' ? 'ext' : 'exc';
+    const newId = makeId(prefix);
+    onChangeStation({
+      ...station,
+      [field]: addScopeItemFromDictionary(station[field], newId, entryText, prefix),
+    });
   };
 
   const handleUpdateScopeItem = (field: ScopeFieldKey, itemId: string, tekst: string) => {
@@ -179,6 +232,17 @@ export default function TeleCablesSection({
   ) => {
     const prefix = field === 'dodatkowe_elementy' ? 'ext' : 'exc';
     const items = getScopeSectionItems(station[field], prefix);
+    const dictionaryEntries = constants[field] || [];
+    const isPickerOpen = openPickerField === field;
+    const filteredDictionary = isPickerOpen
+      ? filterScopeDictionary(dictionaryEntries, pickerSearch)
+      : [];
+    const addedCounts = new Map<string, number>();
+    for (const item of items) {
+      const normalized = item.tekst.trim();
+      if (!normalized) continue;
+      addedCounts.set(normalized, (addedCounts.get(normalized) || 0) + 1);
+    }
 
     return (
       <section
@@ -307,16 +371,167 @@ export default function TeleCablesSection({
           )}
         </div>
 
-        <div className="pt-1">
-          <button
-            type="button"
-            data-testid={`${testIdPrefix}-add`}
-            onClick={() => handleAddScopeItem(field)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-[#004a99]/40 hover:bg-slate-50 hover:text-[#004a99]"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Dodaj pozycję</span>
-          </button>
+        <div
+          ref={(el) => {
+            pickerContainerRefs.current[field] = el;
+          }}
+          className="space-y-2.5 pt-1"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid={`${testIdPrefix}-dict-toggle`}
+              aria-expanded={isPickerOpen}
+              onClick={() => {
+                if (isPickerOpen) {
+                  setOpenPickerField(null);
+                  setPickerSearch('');
+                } else {
+                  setOpenPickerField(field);
+                  setPickerSearch('');
+                }
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                isPickerOpen
+                  ? 'border-[#004a99] bg-blue-50/70 text-[#004a99]'
+                  : 'border-slate-300 bg-white text-slate-700 hover:border-[#004a99]/40 hover:bg-slate-50 hover:text-[#004a99]'
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              <span>Wybierz ze słownika</span>
+              <span className="font-mono text-[11px] opacity-75">
+                ({dictionaryEntries.length})
+              </span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform ${
+                  isPickerOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            <button
+              type="button"
+              data-testid={`${testIdPrefix}-add`}
+              onClick={() => handleAddScopeItem(field)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-[#004a99]/40 hover:bg-slate-50 hover:text-[#004a99]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Dodaj własną pozycję</span>
+            </button>
+          </div>
+
+          {isPickerOpen && (
+            <div
+              data-testid={`${testIdPrefix}-dict-panel`}
+              className="rounded-lg border border-slate-200 bg-slate-50/90 p-3 space-y-2.5"
+            >
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="search"
+                    autoFocus
+                    aria-label={`Szukaj w słowniku: ${title}`}
+                    data-testid={`${testIdPrefix}-dict-search`}
+                    value={pickerSearch}
+                    onChange={(e) => setPickerSearch(e.target.value)}
+                    placeholder="Szukaj..."
+                    className="w-full rounded-md border border-slate-300 bg-white py-1.5 pl-8 pr-7 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#004a99] focus:outline-none"
+                  />
+                  {pickerSearch && (
+                    <button
+                      type="button"
+                      aria-label="Wyczyść wyszukiwanie w słowniku"
+                      onClick={() => setPickerSearch('')}
+                      className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-600"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  data-testid={`${testIdPrefix}-dict-close`}
+                  onClick={() => {
+                    setOpenPickerField(null);
+                    setPickerSearch('');
+                  }}
+                  className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
+                >
+                  Zamknij
+                </button>
+              </div>
+
+              <div
+                data-testid={`${testIdPrefix}-dict-list`}
+                className="max-h-56 overflow-y-auto space-y-1 pr-0.5"
+              >
+                {dictionaryEntries.length === 0 ? (
+                  <p className="rounded-md border border-dashed border-slate-200 bg-white px-3 py-3 text-center text-xs text-slate-500">
+                    Słownik jest pusty. Możesz dodać własną pozycję lub uzupełnić słownik w module baz danych.
+                  </p>
+                ) : filteredDictionary.length === 0 ? (
+                  <div className="space-y-2 rounded-md border border-dashed border-slate-200 bg-white p-3 text-xs text-slate-600">
+                    <p>
+                      Brak pozycji w słowniku pasujących do „{pickerSearch.trim()}”.
+                    </p>
+                    {pickerSearch.trim() && (
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleAddScopeItem(field, pickerSearch.trim());
+                            setPickerSearch('');
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          <Plus className="h-3 w-3" />
+                          <span>Dodaj jako własną pozycję</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const txt = pickerSearch.trim();
+                            onAddConstant(field, txt);
+                            handleAddScopeItemFromDictionary(field, txt);
+                            setPickerSearch('');
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-[#004a99]/30 bg-blue-50/70 px-2.5 py-1 text-[11px] font-semibold text-[#004a99] hover:bg-blue-100/70"
+                        >
+                          <Plus className="h-3 w-3" />
+                          <span>Zapisz w słowniku i dodaj do oferty</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  filteredDictionary.map((entry, dictIdx) => {
+                    const existingCount = addedCounts.get(entry) || 0;
+                    return (
+                      <button
+                        key={`${field}-dict-${dictIdx}-${entry}`}
+                        type="button"
+                        data-testid={`${testIdPrefix}-dict-option-${dictIdx}`}
+                        onClick={() => handleAddScopeItemFromDictionary(field, entry)}
+                        className="flex w-full items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-left text-xs text-slate-700 transition-colors hover:border-[#004a99]/50 hover:bg-blue-50/50 hover:text-[#004a99]"
+                      >
+                        <span className="leading-snug">{entry}</span>
+                        {existingCount > 0 ? (
+                          <span className="shrink-0 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                            {existingCount > 1 ? `W ofercie ×${existingCount}` : 'W ofercie'}
+                          </span>
+                        ) : (
+                          <span className="shrink-0 text-[11px] font-semibold text-[#004a99]">
+                            + Dodaj
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </section>
     );

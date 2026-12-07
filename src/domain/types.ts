@@ -169,6 +169,116 @@ export interface StationItem {
   naglowek_stacji_tekst?: string;
   tablica_licznikowa_tytul?: string;
   tablica_licznikowa_tekst?: string;
+  documentConfig?: OfferDocumentConfig;
+}
+
+export type PatternStationType = 'NZ' | 'BEK';
+
+export type StationSectionOrderKey =
+  | 'building'
+  | 'sn'
+  | 'nn'
+  | 'metering'
+  | 'auxpower'
+  | 'tele'
+  | 'cables'
+  | 'extras'
+  | 'exclusions'
+  | 'price';
+
+export type ClosingSectionOrderKey = 'summary' | 'commercial_terms' | 'authorization';
+
+export interface DocumentFooterSettings {
+  companyName: string;
+  shortName: string;
+  address: string;
+  nip: string;
+  regon: string;
+  phone: string;
+  email: string;
+  website: string;
+  pageLabel: string;
+}
+
+export interface DocumentHeadingsConfig {
+  buildingTitle: string;
+  buildingMultiTitle: string;
+  snTitle: string;
+  snMultiTitle: string;
+  snExtrasTitle: string;
+  nnTitle: string;
+  nnMultiTitle: string;
+  meteringTitle: string;
+  auxpowerTitle: string;
+  teleTitle: string;
+  cablesTitle: string;
+  extrasTitle: string;
+  exclusionsTitle: string;
+  summaryHeading: string;
+  commercialTermsHeading: string;
+  authorizationHeading: string;
+}
+
+export interface DocumentStaticTextsConfig {
+  headerDocType: string;
+  coverBuyerLabel: string;
+  coverSubjectLabel: string;
+  offerTitleDefault: string;
+  introTextDefault: string;
+  buildingFoundationLabel: string;
+  buildingFoundationText: string;
+  showBuildingFoundation: boolean;
+  buildingInternalInstText: string;
+  showBuildingInternalInst: boolean;
+  buildingAntigraffitiText: string;
+  buildingConduitsHeading: string;
+  buildingRalHeading: string;
+  buildingDoorsHeading: string;
+  meteringDefaultText: string;
+  commercialClosingNote: string;
+  authStampLabel: string;
+  authSignatureLabel: string;
+  itemPriceLabelDefault: string;
+  totalsNettoLabelDefault: string;
+  totalsMultiNettoLabelDefault: string;
+}
+
+export interface OfferDocumentConfig {
+  stationSectionOrder: StationSectionOrderKey[];
+  closingSectionOrder: ClosingSectionOrderKey[];
+  headings: DocumentHeadingsConfig;
+  staticTexts: DocumentStaticTextsConfig;
+  footer: DocumentFooterSettings;
+}
+
+export interface PatternOfferDefaults {
+  tytul_oferty: string;
+  dot_tekst: string;
+  wstep_tekst: string;
+  cena_netto_etykieta: string;
+  termin_dostawy: string;
+  warunki_dostawy: string;
+  warunki_gwarancji: string;
+  warunki_platnosci: string;
+  waznosc_oferty: string;
+  uwagi_handlowe: string;
+  osoba_zatwierdzajaca: string;
+  osoba_zatwierdzajaca_stanowisko: string;
+  osoba_zatwierdzajaca_telefon: string;
+  osoba_zatwierdzajaca_email: string;
+}
+
+export interface StationPatternRecord {
+  stationType: PatternStationType;
+  stationDefaults: StationItem;
+  offerDefaults: PatternOfferDefaults;
+  documentConfig: OfferDocumentConfig;
+  updatedAt?: string;
+}
+
+export interface StationPatternsStore {
+  NZ: StationPatternRecord;
+  BEK: StationPatternRecord;
 }
 
 // --- Live Document Block Model ---
@@ -212,6 +322,8 @@ export interface CoverPayload {
   totalVatFormatted?: string;
   totalBruttoFormatted?: string;
   waznosc_oferty: string;
+  buyer_label?: string;
+  subject_label?: string;
 }
 
 export interface TablePayload {
@@ -325,6 +437,7 @@ export interface UnifiedOffer {
 
   stations: StationItem[];
   documentState: OfferDocumentState;
+  documentConfig?: OfferDocumentConfig;
   updatedAt?: string;
 }
 
@@ -366,7 +479,7 @@ export interface StationFavorite {
 }
 
 export interface StorageFileEntry {
-  key: 'constants' | 'clients' | 'authorizers' | 'favorites' | 'offers' | 'templates';
+  key: 'constants' | 'clients' | 'authorizers' | 'favorites' | 'patterns' | 'offers' | 'templates';
   label: string;
   description: string;
   filePath: string;
@@ -393,6 +506,7 @@ export interface FullBackupPayload {
   clients: ClientRecord[];
   authorizers: AuthorizerRecord[];
   favorites?: StationFavorite[];
+  patterns?: StationPatternsStore;
   templates: Record<string, UnifiedOffer>;
   offers: UnifiedOffer[];
 }

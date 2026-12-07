@@ -82,6 +82,8 @@ import {
 import { DEFAULT_AUXILIARY_POWER_DESCRIPTION, StationFavorite } from './types';
 import {
   addScopeItem,
+  addScopeItemFromDictionary,
+  filterScopeDictionary,
   getScopeSectionDocumentTexts,
   getScopeSectionItems,
   moveScopeItemDown,
@@ -1302,4 +1304,79 @@ test('dynamic dodatkowe_elementy and dostawa_nie_obejmuje migrate legacy offers,
     getScopeSectionItems(fav.station.dodatkowe_elementy)[0].id
   );
 });
+
+test('delivery items dictionary supports diacritic-insensitive search, multi-offer reuse, and strict isolation from dictionary deletions/edits', () => {
+  const dictionary = [
+    'Dostawa stacji na plac budowy',
+    'Podkładki antywibracyjne pod transformator (1 kpl.)',
+    'Szafa telemechaniki, sensory prądowe i napięciowe',
+    'Uzgadniacz faz do rozdzielnicy SN',
+  ];
+
+  // 1. Filtering handles empty query, Polish diacritics (ł, ą, ę, ś), and multi-token search
+  assert.deepEqual(filterScopeDictionary(dictionary, ''), dictionary);
+  assert.deepEqual(filterScopeDictionary(dictionary, 'podkladki trafo'), []);
+  assert.deepEqual(filterScopeDictionary(dictionary, 'podkladki transformator'), [
+    'Podkładki antywibracyjne pod transformator (1 kpl.)',
+  ]);
+  assert.deepEqual(filterScopeDictionary(dictionary, 'pradowe szafa'), [
+    'Szafa telemechaniki, sensory prądowe i napięciowe',
+  ]);
+  assert.deepEqual(filterScopeDictionary(dictionary, 'uzgadniacz'), [
+    'Uzgadniacz faz do rozdzielnicy SN',
+  ]);
+
+  // 2. Selecting items into Offer A & reusing the exact same dictionary item in Offer B
+  const offerA = createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 960/12/26');
+  offerA.stations[0].dodatkowe_elementy = { items: [], selected: [], custom: '' };
+  offerA.stations[0].dodatkowe_elementy = addScopeItemFromDictionary(
+    offerA.stations[0].dodatkowe_elementy,
+    'ext-a-1',
+    dictionary[1]
+  );
+  offerA.stations[0].dodatkowe_elementy = addScopeItemFromDictionary(
+    offerA.stations[0].dodatkowe_elementy,
+    'ext-a-2',
+    dictionary[3]
+  );
+
+  const offerB = createDefaultUnifiedOffer('stacja_bek', 'L. Dz. 961/12/26');
+  offerB.stations[0].dodatkowe_elementy = { items: [], selected: [], custom: '' };
+  offerB.stations[0].dodatkowe_elementy = addScopeItemFromDictionary(
+    offerB.stations[0].dodatkowe_elementy,
+    'ext-b-1',
+    dictionary[1]
+  );
+
+  // 3. Mutating/deleting the dictionary afterward does NOT change saved offers A or B
+  dictionary.splice(1, 1); // Delete 'Podkładki antywibracyjne...' from dictionary
+  dictionary[0] = 'Zmieniony wpis słownikowy w przyszłości';
+
+  const reloadedOfferA = migrateLegacyOffer(JSON.parse(JSON.stringify(offerA)));
+  const reloadedOfferB = migrateLegacyOffer(JSON.parse(JSON.stringify(offerB)));
+
+  assert.deepEqual(
+    getScopeSectionDocumentTexts(reloadedOfferA.stations[0].dodatkowe_elementy),
+    [
+      'Podkładki antywibracyjne pod transformator (1 kpl.)',
+      'Uzgadniacz faz do rozdzielnicy SN',
+    ]
+  );
+  assert.deepEqual(
+    getScopeSectionDocumentTexts(reloadedOfferB.stations[0].dodatkowe_elementy),
+    ['Podkładki antywibracyjne pod transformator (1 kpl.)']
+  );
+
+  // 4. Editing or deleting inside Offer A does not alter Offer B
+  reloadedOfferA.stations[0].dodatkowe_elementy = updateScopeItemText(
+    reloadedOfferA.stations[0].dodatkowe_elementy,
+    'ext-a-1',
+    'Podkładki antywibracyjne typ ciężki (2 kpl.)'
+  );
+  assert.deepEqual(
+    getScopeSectionDocumentTexts(reloadedOfferB.stations[0].dodatkowe_elementy),
+    ['Podkładki antywibracyjne pod transformator (1 kpl.)']
+  );
+});
+
 

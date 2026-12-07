@@ -170,3 +170,49 @@ export function moveScopeItemDown(
   if (index < 0 || index >= current.length - 1) return withScopeItems(current);
   return reorderScopeItems(section, index, index + 1, idPrefix);
 }
+
+/**
+ * Normalizes text for case- and diacritic-insensitive dictionary filtering (including Polish ł).
+ */
+export function normalizeDictionarySearch(value: string): string {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/ł/g, 'l')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+/**
+ * Filters dictionary entries by whitespace-separated tokens (case- and diacritic-insensitive).
+ */
+export function filterScopeDictionary(
+  entries: readonly string[] | undefined | null,
+  query: string
+): string[] {
+  const cleanEntries = Array.isArray(entries)
+    ? entries.map((e) => String(e ?? '').trim()).filter((e) => e.length > 0)
+    : [];
+  const normalizedQuery = normalizeDictionarySearch(query);
+  if (!normalizedQuery) return cleanEntries;
+
+  const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
+  return cleanEntries.filter((entry) => {
+    const normalizedEntry = normalizeDictionarySearch(entry);
+    return tokens.every((token) => normalizedEntry.includes(token));
+  });
+}
+
+/**
+ * Copies a dictionary entry string into an independent ScopeListItem on the offer,
+ * ensuring future edits or deletions in the dictionary never affect saved offers.
+ */
+export function addScopeItemFromDictionary(
+  section: ChecklistSection | undefined | null,
+  newId: string,
+  dictionaryText: string,
+  idPrefix = 'scope'
+): ChecklistSection {
+  return addScopeItem(section, newId, String(dictionaryText ?? '').trim(), idPrefix);
+}
+

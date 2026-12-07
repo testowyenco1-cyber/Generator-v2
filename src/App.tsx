@@ -22,18 +22,23 @@ import {
   refreshBlockFromUpstream,
   syncDocumentWithOffer,
 } from './domain/documentGenerator';
-import {
-  buildStationFromDefaultsOrFavorite,
-  instantiateStationFromFavorite,
-} from './domain/favorites';
+import { instantiateStationFromFavorite } from './domain/favorites';
 import { createDefaultUnifiedOffer, makeId, migrateLegacyOffer } from './domain/migration';
+import {
+  buildOfferFromPattern,
+  createFactoryPatternsStore,
+  resolvePatternType,
+} from './domain/patterns';
 import { getHighestOfferNumber, generateNextOfferNumber } from './domain/numbering';
 import {
   AuthorizerRecord,
   ClientRecord,
   FavoriteStationType,
+  PatternStationType,
   StationFavorite,
   StationItem,
+  StationPatternRecord,
+  StationPatternsStore,
   StationTemplateType,
   StorageInfoResponse,
   UnifiedOffer,
@@ -52,13 +57,16 @@ import {
   fetchConstants,
   fetchFavorites,
   fetchOffers,
+  fetchPatterns,
   fetchStorageInfo,
   fetchTemplates,
+  resetPattern as apiResetPattern,
   saveAuthorizer as apiSaveAuthorizer,
   saveClient as apiSaveClient,
   saveConstants,
   saveFavorite as apiSaveFavorite,
   saveOffer as apiSaveOffer,
+  savePattern as apiSavePattern,
   saveTemplate,
   updateFavorite as apiUpdateFavorite,
 } from './services/api';
@@ -74,6 +82,7 @@ import ConstantDataEditor from './components/ConstantDataEditor';
 import ClientsDatabaseModal from './components/ClientsDatabaseModal';
 import AuthorizersDatabaseModal from './components/AuthorizersDatabaseModal';
 import FavoritesModal from './components/FavoritesModal';
+import PatternConfiguratorModal from './components/PatternConfiguratorModal';
 import StorageBackupModal from './components/StorageBackupModal';
 import ValidationExportModal from './components/ValidationExportModal';
 import PdfPreviewModal from './components/PdfPreviewModal';
@@ -88,6 +97,7 @@ function AppWorkspace() {
   const [clients, setClients] = useState<ClientRecord[]>([]);
   const [authorizers, setAuthorizers] = useState<AuthorizerRecord[]>([]);
   const [favorites, setFavorites] = useState<StationFavorite[]>([]);
+  const [patterns, setPatterns] = useState<StationPatternsStore>(() => createFactoryPatternsStore());
   const [storageInfo, setStorageInfo] = useState<StorageInfoResponse | null>(null);
   const [loadingStorageInfo, setLoadingStorageInfo] = useState(false);
   const [conflictedBlockIds, setConflictedBlockIds] = useState<string[]>([]);
@@ -99,6 +109,7 @@ function AppWorkspace() {
   const [showClientsModal, setShowClientsModal] = useState(false);
   const [showAuthorizersModal, setShowAuthorizersModal] = useState(false);
   const [showStorageModal, setShowStorageModal] = useState(false);
+  const [showPatternConfigurator, setShowPatternConfigurator] = useState(false);
   const [favoritesModalMode, setFavoritesModalMode] = useState<'save' | 'manage' | null>(null);
   const [showValidationModal, setShowValidationModal] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState(false);
@@ -135,6 +146,7 @@ function AppWorkspace() {
         loadedClients,
         loadedAuthorizers,
         loadedFavorites,
+        loadedPatterns,
         loadedStorageInfo,
       ] = await Promise.all([
         fetchOffers(),
@@ -143,6 +155,7 @@ function AppWorkspace() {
         fetchClients().catch(() => []),
         fetchAuthorizers().catch(() => []),
         fetchFavorites().catch(() => []),
+        fetchPatterns().catch(() => createFactoryPatternsStore()),
         fetchStorageInfo().catch(() => null),
       ]);
 
@@ -151,6 +164,7 @@ function AppWorkspace() {
       setClients(loadedClients);
       setAuthorizers(loadedAuthorizers);
       setFavorites(loadedFavorites);
+      setPatterns(loadedPatterns);
       setStorageInfo(loadedStorageInfo);
 
       if (loadedOffers.length > 0) {
@@ -165,9 +179,8 @@ function AppWorkspace() {
             : matchingOffer.stations[0]?.id || '';
         });
       } else {
-        const starterBuilt = buildStationFromDefaultsOrFavorite('stacja_nz', 0, loadedFavorites);
         const starter = syncDocumentWithOffer(
-          createDefaultUnifiedOffer('stacja_nz', undefined, null, starterBuilt.station)
+          buildOfferFromPattern('stacja_nz', loadedPatterns)
         ).offer;
         setOffers([starter]);
         setSelectedOfferId(starter.id);
@@ -251,21 +264,27 @@ function AppWorkspace() {
   ) => {
     const highest = getHighestOfferNumber(offers);
     const tpl = templateKey ? templates[templateKey] : null;
-    const built = !tpl
-      ? buildStationFromDefaultsOrFavorite(type, 0, favorites, {
-          favoriteId: explicitFavoriteId,
-        })
-      : null;
-    const rawNew = createDefaultUnifiedOffer(type, highest, tpl, built?.station || null);
+    const explicitFav =
+      !tpl && explicitFavoriteId
+        ? favorites.find((f) => f.id === explicitFavoriteId) || null
+        : null;
+    const favStation = explicitFav ? instantiateStationFromFavorite(explicitFav, 0) : null;
+
+    const rawNew = tpl
+      ? createDefaultUnifiedOffer(type, highest, tpl, null)
+      : buildOfferFromPattern(type, patterns, highest, favStation);
     const synced = syncDocumentWithOffer(rawNew).offer;
     setOffers((prev) => [synced, ...prev]);
     setSelectedOfferId(synced.id);
     setActiveStationId(synced.stations[0]?.id || '');
     setConflictedBlockIds([]);
     setDirtyOfferIds((prev) => new Set(prev).add(synced.id));
+    const patType = resolvePatternType(type);
     toast(
-      built?.usedFavorite
-        ? `Utworzono nową ofertę ${synced.numer_oferty} na bazie ulubionej „${built.usedFavorite.name}”.`
+      explicitFav
+        ? `Utworzono nową ofertę ${synced.numer_oferty} na bazie ulubionej „${explicitFav.name}”.`
+        : !tpl && patType
+        ? `Utworzono nową ofertę ${synced.numer_oferty} na bazie wzoru ${patType}.`
         : `Utworzono nową ofertę ${synced.numer_oferty}.`,
       'success'
     );
@@ -629,6 +648,28 @@ function AppWorkspace() {
     handleCreateOffer(offerType, undefined, favorite.id);
   };
 
+  const handleSavePattern = async (
+    stationType: PatternStationType,
+    pattern: StationPatternRecord
+  ): Promise<StationPatternsStore> => {
+    const res = await apiSavePattern(stationType, pattern);
+    setPatterns(res.patterns);
+    toast(
+      `Zapisano wzór dokumentu ${stationType}. Nowe pozycje i oferty ${stationType} będą z niego korzystać automatycznie.`,
+      'success'
+    );
+    return res.patterns;
+  };
+
+  const handleResetPattern = async (
+    stationType: PatternStationType
+  ): Promise<StationPatternsStore> => {
+    const res = await apiResetPattern(stationType);
+    setPatterns(res.patterns);
+    toast(`Przywrócono ustawienia fabryczne wzoru ${stationType}.`, 'info');
+    return res.patterns;
+  };
+
   const handleAiEnhance = async (
     text: string,
     context: string,
@@ -823,6 +864,7 @@ function AppWorkspace() {
           onDeleteOffer={handleDeleteOffer}
           onImportOffers={handleImportOffers}
           onOpenFavorites={() => setFavoritesModalMode('manage')}
+          onOpenPatternConfigurator={() => setShowPatternConfigurator(true)}
           onOpenDictionaries={() => setShowDictionaries(true)}
           onOpenClientsDatabase={() => setShowClientsModal(true)}
           onOpenAuthorizersDatabase={() => setShowAuthorizersModal(true)}
@@ -981,6 +1023,7 @@ function AppWorkspace() {
                         constants={constants}
                         clients={clients}
                         favorites={favorites}
+                        patterns={patterns}
                         onChangeOffer={handleStructuredOfferChange}
                         onOpenDetailedStation={(stationId) => {
                           setActiveStationId(stationId);
@@ -1001,6 +1044,7 @@ function AppWorkspace() {
                         clients={clients}
                         authorizers={authorizers}
                         favorites={favorites}
+                        patterns={patterns}
                         onAddConstant={handleAddConstant}
                         onChangeOffer={handleStructuredOfferChange}
                         onSaveAsTemplate={handleSaveAsTemplate}
@@ -1128,6 +1172,25 @@ function AppWorkspace() {
           onLoadFavoriteIntoActiveStation={handleLoadFavoriteIntoActiveStation}
           onCreateOfferFromFavorite={handleCreateOfferFromFavorite}
           onClose={() => setFavoritesModalMode(null)}
+        />
+      )}
+
+      {/* Document Pattern Configurator Modal (NZ / BEK) */}
+      {showPatternConfigurator && (
+        <PatternConfiguratorModal
+          patterns={patterns}
+          constants={constants}
+          authorizers={authorizers}
+          storagePath={storageInfo?.files.find((f) => f.key === 'patterns')?.relativePath}
+          initialStationType={
+            resolvePatternType(
+              activeOffer?.stations?.[0]?.budynek?.typ_budynku || activeOffer?.offer_type
+            ) || 'NZ'
+          }
+          onAddConstant={handleAddConstant}
+          onSavePattern={handleSavePattern}
+          onResetPattern={handleResetPattern}
+          onClose={() => setShowPatternConfigurator(false)}
         />
       )}
 

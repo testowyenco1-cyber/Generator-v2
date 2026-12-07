@@ -6,12 +6,13 @@
 import React, { useState } from 'react';
 import { Copy, Plus, Star, Trash2 } from 'lucide-react';
 import { ConstantLists } from '../../domain/constants';
-import { buildStationFromDefaultsOrFavorite } from '../../domain/favorites';
+import { buildStationFromPattern } from '../../domain/patterns';
 import {
   AuthorizerRecord,
   ClientRecord,
   StationFavorite,
   StationItem,
+  StationPatternsStore,
   StationTemplateType,
   UnifiedOffer,
 } from '../../domain/types';
@@ -32,6 +33,7 @@ interface DetailedModeEditorProps {
   clients: ClientRecord[];
   authorizers: AuthorizerRecord[];
   favorites: StationFavorite[];
+  patterns: StationPatternsStore;
   onAddConstant: (listKey: keyof ConstantLists, val: string) => void;
   onChangeOffer: (next: UnifiedOffer) => void;
   onSaveAsTemplate: () => void;
@@ -57,6 +59,7 @@ export default function DetailedModeEditor({
   clients,
   authorizers,
   favorites,
+  patterns,
   onAddConstant,
   onChangeOffer,
   onSaveAsTemplate,
@@ -77,6 +80,11 @@ export default function DetailedModeEditor({
   const stations = offer.stations || [];
   const activeStation = stations.find((s) => s.id === activeStationId) || stations[0];
 
+  const activeStationIndex = Math.max(
+    0,
+    stations.findIndex((s) => s.id === activeStation?.id)
+  );
+
   const handleStationChange = (updated: StationItem) => {
     const nextStations = stations.map((s) => (s.id === updated.id ? updated : s));
     onChangeOffer({
@@ -85,24 +93,37 @@ export default function DetailedModeEditor({
     });
   };
 
+  const handleStationPatternSwitch = (updated: StationItem) => {
+    const nextStations = stations.map((s) => (s.id === updated.id ? updated : s));
+    const filteredBlocks = (offer.documentState?.blocks || []).filter(
+      (blk) => blk.isManuallyEdited || !blk.sourceKey?.startsWith(`station:${updated.id}:`)
+    );
+    onChangeOffer({
+      ...offer,
+      stations: nextStations,
+      documentState: { blocks: filteredBlocks },
+    });
+  };
+
   const handleAddStation = (requestedType?: StationTemplateType) => {
     const inferredType =
       requestedType || activeStation?.offer_type || offer.offer_type || 'stacja_nz';
-    const { station: newSt, usedFavorite } = buildStationFromDefaultsOrFavorite(
-      inferredType,
-      stations.length,
-      favorites,
-      { existingPostTemats: stations.map((s) => s.post_temat) }
+    const newSt = buildStationFromPattern(inferredType, patterns, stations.length);
+    const existingNames = new Set(
+      stations.map((s) => String(s.post_temat || '').trim().toLowerCase()).filter(Boolean)
     );
+    if (existingNames.has(newSt.post_temat.trim().toLowerCase())) {
+      newSt.post_temat = `${newSt.post_temat} (${stations.length + 1})`;
+    }
     onChangeOffer({
       ...offer,
       stations: [...stations, newSt],
     });
     onSelectStation(newSt.id);
+    const typeLabel =
+      inferredType === 'stacja_bek' ? 'BEK' : inferredType === 'stacja_nz' ? 'NZ' : 'nową';
     toast(
-      usedFavorite
-        ? `Dodano pozycję „${newSt.post_temat}” z domyślnej ulubionej „${usedFavorite.name}”.`
-        : `Dodano pozycję "${newSt.post_temat}".`,
+      `Dodano pozycję "${newSt.post_temat}" zgodnie z aktualnym wzorem ${typeLabel}.`,
       'success'
     );
   };
@@ -208,7 +229,6 @@ export default function DetailedModeEditor({
                   {favorites.map((fav) => (
                     <option key={fav.id} value={fav.id}>
                       [{fav.stationType}] {fav.name}
-                      {fav.isDefault ? ' ★' : ''}
                     </option>
                   ))}
                 </select>
@@ -294,6 +314,9 @@ export default function DetailedModeEditor({
             constants={constants}
             onAddConstant={onAddConstant}
             onChangeStation={handleStationChange}
+            patterns={patterns}
+            stationIndex={activeStationIndex}
+            onSwitchStationWithPattern={handleStationPatternSwitch}
           />
         )}
         {activeTab === 'sn' && activeStation && (

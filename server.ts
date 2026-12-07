@@ -20,10 +20,13 @@ import {
   readConstants as storageReadConstants,
   readFavorites as storageReadFavorites,
   readOffers as storageReadOffers,
+  readPatterns as storageReadPatterns,
   readTemplates as storageReadTemplates,
+  resetPatternRecord as storageResetPattern,
   resolveStoragePaths,
   restoreFullBackup,
   sanitizeConstantsPayload,
+  savePatternRecord as storageSavePattern,
   sortAuthorizersAlphabetically,
   sortClientsAlphabetically,
   upsertFavoriteRecord as storageUpsertFavorite,
@@ -33,6 +36,7 @@ import {
   writeOffers as storageWriteOffers,
   writeTemplates as storageWriteTemplates,
 } from "./src/server/dataStorage";
+import { PatternStationType } from "./src/domain/types";
 
 async function startServer() {
   const app = express();
@@ -352,6 +356,43 @@ async function startServer() {
     }
   });
 
+  // Get central NZ / BEK document & station patterns
+  app.get("/api/patterns", (req, res) => {
+    res.json(storageReadPatterns(storagePaths));
+  });
+
+  // Save a single NZ or BEK pattern independently
+  app.put("/api/patterns/:type", (req, res) => {
+    const rawType = String(req.params.type || "").toUpperCase();
+    if (rawType !== "NZ" && rawType !== "BEK") {
+      return res.status(400).json({ error: "Obsługiwane typy wzorów to wyłącznie NZ lub BEK." });
+    }
+    try {
+      const patterns = storageSavePattern(storagePaths, rawType as PatternStationType, req.body);
+      res.json({ status: "success", pattern: patterns[rawType as PatternStationType], patterns });
+    } catch (err: any) {
+      res.status(400).json({
+        error: err?.message || "Nie udało się zapisać wzoru dokumentu.",
+      });
+    }
+  });
+
+  // Reset a single NZ or BEK pattern to factory defaults
+  app.post("/api/patterns/:type/reset", (req, res) => {
+    const rawType = String(req.params.type || "").toUpperCase();
+    if (rawType !== "NZ" && rawType !== "BEK") {
+      return res.status(400).json({ error: "Obsługiwane typy wzorów to wyłącznie NZ lub BEK." });
+    }
+    try {
+      const patterns = storageResetPattern(storagePaths, rawType as PatternStationType);
+      res.json({ status: "success", pattern: patterns[rawType as PatternStationType], patterns });
+    } catch (err: any) {
+      res.status(500).json({
+        error: err?.message || "Nie udało się przywrócić wzoru początkowego.",
+      });
+    }
+  });
+
   // Storage directory & separated database files metadata
   app.get("/api/storage-info", (req, res) => {
     res.json(getStorageInfo(storagePaths));
@@ -468,6 +509,7 @@ ${typeof context === "string" && context.trim() ? `Lokalizacja tego pola w oferc
     console.log(`  - Klienci:  ${storagePaths.clientsFile}`);
     console.log(`  - Osoby autoryzujące: ${storagePaths.authorizersFile}`);
     console.log(`  - Ulubione stacje: ${storagePaths.favoritesFile}`);
+    console.log(`  - Wzory dokumentu: ${storagePaths.patternsFile}`);
     console.log(`  - Oferty:   ${storagePaths.offersFile}`);
     console.log(`  - Szablony: ${storagePaths.templatesFile}`);
   });

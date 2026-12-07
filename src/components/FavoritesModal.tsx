@@ -20,7 +20,6 @@ import {
 } from 'lucide-react';
 import { ConstantLists } from '../domain/constants';
 import {
-  resolveDefaultFavorite,
   resolveStationFavoriteGroup,
   sanitizeStationForFavorite,
   summarizeFavoriteStation,
@@ -116,11 +115,6 @@ export default function FavoritesModal({
   const [saveStationTitle, setSaveStationTitle] = useState(
     defaultSourceStation?.post_temat || ''
   );
-  const [saveAsDefaultTouched, setSaveAsDefaultTouched] = useState(false);
-  const [saveAsDefault, setSaveAsDefault] = useState<boolean>(() => {
-    const grp = resolveStationFavoriteGroup(defaultSourceStation || activeOffer?.offer_type);
-    return !resolveDefaultFavorite(favorites, grp);
-  });
   const [savingNew, setSavingNew] = useState(false);
 
   // --- Manage list state ---
@@ -137,7 +131,6 @@ export default function FavoritesModal({
   const [editName, setEditName] = useState('');
   const [editType, setEditType] = useState<FavoriteStationType>('NZ');
   const [editDescription, setEditDescription] = useState('');
-  const [editIsDefault, setEditIsDefault] = useState(false);
   const [editStationDraft, setEditStationDraft] = useState<StationItem | null>(null);
   const [editTab, setEditTab] = useState<EditorTab>('building');
   const [savingEdit, setSavingEdit] = useState(false);
@@ -149,12 +142,6 @@ export default function FavoritesModal({
     setSaveStationTitle(selectedSourceStation.post_temat || '');
   }, [selectedSourceStation?.id]);
 
-  useEffect(() => {
-    if (!saveAsDefaultTouched) {
-      setSaveAsDefault(!resolveDefaultFavorite(favorites, saveType));
-    }
-  }, [saveType, favorites, saveAsDefaultTouched]);
-
   const nzFavorites = useMemo(
     () => favorites.filter((f) => f.stationType === 'NZ'),
     [favorites]
@@ -163,9 +150,6 @@ export default function FavoritesModal({
     () => favorites.filter((f) => f.stationType === 'BEK'),
     [favorites]
   );
-
-  const nzDefault = useMemo(() => resolveDefaultFavorite(favorites, 'NZ'), [favorites]);
-  const bekDefault = useMemo(() => resolveDefaultFavorite(favorites, 'BEK'), [favorites]);
 
   const visibleGroupFavorites = useMemo(() => {
     const groupList = activeGroupTab === 'BEK' ? bekFavorites : nzFavorites;
@@ -183,8 +167,6 @@ export default function FavoritesModal({
       return hay.includes(q);
     });
   }, [activeGroupTab, nzFavorites, bekFavorites, searchQuery]);
-
-  const existingDefaultInSaveGroup = saveType === 'BEK' ? bekDefault : nzDefault;
 
   const handleConfirmSaveNew = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -209,14 +191,13 @@ export default function FavoritesModal({
       await onSaveFavorite({
         name: trimmedName,
         stationType: saveType,
-        isDefault: saveAsDefault,
+        isDefault: false,
         description: saveDescription.trim() || undefined,
         station: stationToSave,
       });
       setActiveGroupTab(saveType);
       setSaveName('');
       setSaveDescription('');
-      setSaveAsDefaultTouched(false);
       onClose();
     } catch (err: any) {
       toast(err?.message || 'Nie udało się zapisać ulubionej konfiguracji.', 'error');
@@ -251,16 +232,6 @@ export default function FavoritesModal({
     }
   };
 
-  const handleToggleDefault = async (fav: StationFavorite) => {
-    setBusyId(fav.id);
-    try {
-      await onUpdateFavorite(fav.id, { isDefault: !fav.isDefault });
-    } catch (err: any) {
-      toast(err?.message || 'Nie udało się zaktualizować konfiguracji domyślnej.', 'error');
-    } finally {
-      setBusyId(null);
-    }
-  };
 
   const handleDelete = async (fav: StationFavorite) => {
     const ok = await confirm({
@@ -285,7 +256,6 @@ export default function FavoritesModal({
     setEditName(fav.name);
     setEditType(fav.stationType);
     setEditDescription(fav.description || '');
-    setEditIsDefault(fav.isDefault);
     setEditStationDraft(JSON.parse(JSON.stringify(fav.station)));
     setEditTab('building');
   };
@@ -303,7 +273,6 @@ export default function FavoritesModal({
         name: trimmedName,
         stationType: editType,
         description: editDescription.trim(),
-        isDefault: editIsDefault,
         station: sanitizeStationForFavorite(editStationDraft, editType),
       });
       setActiveGroupTab(editType);
@@ -382,20 +351,9 @@ export default function FavoritesModal({
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-600">
-              <span>
-                Domyślna NZ:{' '}
-                <strong className="text-slate-900">
-                  {nzDefault ? nzDefault.name : 'brak (fabryczna)'}
-                </strong>
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                Domyślna BEK:{' '}
-                <strong className="text-slate-900">
-                  {bekDefault ? bekDefault.name : 'brak (fabryczna)'}
-                </strong>
-              </span>
+            <div className="text-[11px] text-slate-600">
+              Ulubione to gotowe wzorce pozycji do szybkiego wstawienia. Domyślne wzory dokumentów NZ/BEK ustawisz w{' '}
+              <strong className="text-slate-800">Konfiguratorze wzoru (NZ / BEK)</strong>.
             </div>
           </div>
         )}
@@ -452,7 +410,7 @@ export default function FavoritesModal({
                     <div>
                       <div className="text-sm font-bold text-slate-900">Stacja NZ</div>
                       <p className="mt-0.5 text-xs text-slate-500">
-                        Zapisz w grupie NZ (oddzielne wzorce i własna domyślna dla NZ).
+                        Zapisz w grupie gotowych presetów NZ.
                       </p>
                     </div>
                   </button>
@@ -476,7 +434,7 @@ export default function FavoritesModal({
                     <div>
                       <div className="text-sm font-bold text-slate-900">Stacja BEK</div>
                       <p className="mt-0.5 text-xs text-slate-500">
-                        Zapisz w grupie BEK (oddzielne wzorce i własna domyślna dla BEK).
+                        Zapisz w grupie gotowych presetów BEK.
                       </p>
                     </div>
                   </button>
@@ -543,28 +501,6 @@ export default function FavoritesModal({
                 />
               </div>
 
-              {/* Default toggle */}
-              <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 hover:bg-slate-100/70 transition-colors">
-                <input
-                  type="checkbox"
-                  checked={saveAsDefault}
-                  onChange={(e) => {
-                    setSaveAsDefaultTouched(true);
-                    setSaveAsDefault(e.target.checked);
-                  }}
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#004a99] focus:ring-[#004a99]"
-                />
-                <div className="text-xs">
-                  <div className="font-semibold text-slate-900">
-                    Ustaw jako domyślną konfigurację dla stacji {saveType}
-                  </div>
-                  <p className="mt-0.5 text-slate-500">
-                    {existingDefaultInSaveGroup
-                      ? `Obecnie domyślna ${saveType} to „${existingDefaultInSaveGroup.name}”. Zaznaczenie zmieni domyślną wyłącznie dla grupy ${saveType} (konfiguracje ${saveType === 'NZ' ? 'BEK' : 'NZ'} pozostaną bez zmian).`
-                      : `Każda nowa oferta lub nowa pozycja ${saveType} automatycznie użyje tej konfiguracji jako punktu wyjścia.`}
-                  </p>
-                </div>
-              </label>
 
               {/* Config Snapshot Summary */}
               <div className="rounded-lg border border-slate-200 bg-white p-3.5">
@@ -736,16 +672,7 @@ export default function FavoritesModal({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-800">
-                    <input
-                      type="checkbox"
-                      checked={editIsDefault}
-                      onChange={(e) => setEditIsDefault(e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-300 text-[#004a99]"
-                    />
-                    <span>Ustaw jako domyślną konfigurację dla grupy {editType}</span>
-                  </label>
+                <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
 
                   <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
                     <label className="inline-flex items-center gap-1.5 cursor-pointer">
@@ -982,7 +909,7 @@ export default function FavoritesModal({
                   <p className="mx-auto max-w-md text-xs text-slate-500">
                     {searchQuery
                       ? 'Spróbuj zmienić frazę wyszukiwania lub wyczyść filtr.'
-                      : `Możesz zapisać dowolną stację ${activeGroupTab} przyciskiem „Zapisz ulubioną” oraz oznaczyć jedną z nich jako domyślną dla wszystkich nowych pozycji ${activeGroupTab}.`}
+                      : `Możesz zapisać dowolną stację ${activeGroupTab} przyciskiem „Zapisz ulubioną”, aby szybko wstawiać ją do kolejnych ofert.`}
                   </p>
                   {defaultSourceStation && !searchQuery && (
                     <button
@@ -1006,11 +933,7 @@ export default function FavoritesModal({
                     <div
                       key={fav.id}
                       data-testid={`favorite-card-${fav.id}`}
-                      className={`rounded-xl border p-4 transition-colors ${
-                        fav.isDefault
-                          ? 'border-[#004a99]/50 bg-blue-50/35'
-                          : 'border-slate-200 bg-white hover:border-slate-300'
-                      }`}
+                      className="rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-slate-300"
                     >
                       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
                         <div className="min-w-0 flex-1 space-y-1.5">
@@ -1018,12 +941,6 @@ export default function FavoritesModal({
                             <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
                               {fav.stationType}
                             </span>
-                            {fav.isDefault && (
-                              <span className="inline-flex items-center gap-1 rounded bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
-                                <Star className="h-3 w-3 fill-amber-500 text-amber-600" />
-                                <span>Domyślna {fav.stationType}</span>
-                              </span>
-                            )}
 
                             {isRenaming ? (
                               <div className="flex flex-1 items-center gap-1.5 min-w-[220px]">
@@ -1116,33 +1033,6 @@ export default function FavoritesModal({
                           >
                             <FilePlus2 className="h-3.5 w-3.5 text-[#004a99]" />
                             <span>Nowa oferta</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => handleToggleDefault(fav)}
-                            title={
-                              fav.isDefault
-                                ? `Usuń status domyślnej dla ${fav.stationType}`
-                                : `Ustaw jako domyślną konfigurację dla ${fav.stationType}`
-                            }
-                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
-                              fav.isDefault
-                                ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                            }`}
-                          >
-                            <Star
-                              className={`h-3.5 w-3.5 ${
-                                fav.isDefault ? 'fill-amber-500 text-amber-600' : 'text-slate-400'
-                              }`}
-                            />
-                            <span>
-                              {fav.isDefault
-                                ? 'Usuń domyślność'
-                                : `Ustaw domyślną ${fav.stationType}`}
-                            </span>
                           </button>
 
                           <button
