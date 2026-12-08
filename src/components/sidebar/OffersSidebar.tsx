@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { StationFavorite, StationTemplateType, UnifiedOffer } from '../../domain/types';
 import { sortOffersNewestFirst } from '../../domain/numbering';
+import { getOfferDisplayName, hasExplicitOfferName } from '../../domain/offerNaming';
 import { isDefaultTemplateKey } from '../../domain/defaults';
 import { useDialog } from '../ui/DialogProvider';
 
@@ -80,10 +81,10 @@ export default function OffersSidebar({
     if (!q) return sorted;
     return sorted.filter((o) => {
       const hay = [
+        o.offerName,
         o.numer_oferty,
         o.klient_nazwa,
         o.post_temat,
-        o.dot_tekst,
         o.inwestycja_nazwa,
         ...(o.stations || []).map((s) => s.post_temat),
       ]
@@ -278,7 +279,7 @@ export default function OffersSidebar({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Szukaj oferty lub klienta..."
+            placeholder="Szukaj po nazwie lub numerze..."
             className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#004a99] focus:bg-white focus:outline-none"
           />
         </div>
@@ -297,6 +298,10 @@ export default function OffersSidebar({
           filteredOffers.map((offer) => {
             const isSelected = offer.id === selectedOfferId;
             const stationsCount = offer.stations?.length || 0;
+            const displayName = getOfferDisplayName(offer);
+            const hasOwnName = hasExplicitOfferName(offer);
+            const clientName = offer.klient_nazwa?.trim() || '';
+            const showClientMeta = clientName.length > 0 && clientName !== displayName;
             return (
               <div
                 key={offer.id}
@@ -313,15 +318,26 @@ export default function OffersSidebar({
                     aria-current={isSelected ? 'true' : undefined}
                     className="min-w-0 flex-1 text-left"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate font-mono text-xs font-semibold text-[#004a99] tabular-nums">
+                    <div className="truncate text-sm font-semibold text-slate-900">
+                      {displayName}
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-slate-600">
+                      <span className="shrink-0 font-mono font-semibold text-[#004a99] tabular-nums">
                         {offer.numer_oferty || 'Brak numeru'}
                       </span>
+                      {showClientMeta && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="truncate">{clientName}</span>
+                        </>
+                      )}
+                      {!hasOwnName && (
+                        <span className="shrink-0 text-[10px] italic text-slate-400">
+                          (bez nazwy)
+                        </span>
+                      )}
                     </div>
-                    <div className="mt-0.5 truncate text-sm font-semibold text-slate-900">
-                      {offer.klient_nazwa || 'Bez nazwy klienta'}
-                    </div>
-                    <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-500 truncate">
+                    <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500 truncate">
                       <span>{offer.stations?.[0]?.budynek?.typ_budynku || 'NZ'}</span>
                       <span aria-hidden="true">·</span>
                       <span className="tabular-nums">{stationsCount} poz.</span>
@@ -334,7 +350,7 @@ export default function OffersSidebar({
                     <button
                       type="button"
                       onClick={() => onDuplicateOffer(offer)}
-                      aria-label={`Duplikuj ofertę ${offer.numer_oferty}`}
+                      aria-label={`Duplikuj ofertę ${displayName}`}
                       title="Duplikuj ofertę"
                       className="rounded p-1 text-slate-500 hover:bg-slate-200/70 hover:text-slate-900"
                     >
@@ -345,13 +361,13 @@ export default function OffersSidebar({
                       onClick={async () => {
                         const ok = await confirm({
                           title: 'Usuń ofertę',
-                          message: `Czy na pewno chcesz usunąć ofertę "${offer.numer_oferty}" (${offer.klient_nazwa || 'klient'})?`,
+                          message: `Czy na pewno chcesz usunąć ofertę „${displayName}” (${offer.numer_oferty})?`,
                           danger: true,
                           confirmLabel: 'Usuń ofertę',
                         });
                         if (ok) onDeleteOffer(offer);
                       }}
-                      aria-label={`Usuń ofertę ${offer.numer_oferty}`}
+                      aria-label={`Usuń ofertę ${displayName}`}
                       title="Usuń ofertę"
                       className="rounded p-1 text-slate-500 hover:bg-rose-100 hover:text-rose-700"
                     >

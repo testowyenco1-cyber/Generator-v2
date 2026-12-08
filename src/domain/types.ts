@@ -416,6 +416,7 @@ export interface OfferDocumentState {
 
 export interface UnifiedOffer {
   id: string;
+  offerName?: string;
   offer_type: StationTemplateType;
   numer_oferty: string;
   tytul_oferty: string;

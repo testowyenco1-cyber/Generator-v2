@@ -85,6 +85,16 @@ export async function saveOffer(offer: UnifiedOffer): Promise<UnifiedOffer> {
   return migrateLegacyOffer(data.offer);
 }
 
+export async function renameOffer(id: string, offerName: string): Promise<UnifiedOffer> {
+  const res = await fetch(`/api/offers/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ offerName: offerName.trim() }),
+  });
+  const data = await parseJsonResponse<{ offer: any }>(res);
+  return migrateLegacyOffer(data.offer);
+}
+
 export async function deleteOffer(id: string): Promise<void> {
   const res = await fetch(`/api/offers/${encodeURIComponent(id)}`, {
     method: 'DELETE',

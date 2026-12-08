@@ -11,6 +11,7 @@ import {
   FileSpreadsheet,
   PanelRightClose,
   PanelRightOpen,
+  Pencil,
   Printer,
   Save,
   SlidersHorizontal,
@@ -30,6 +31,7 @@ import {
   resolvePatternType,
 } from './domain/patterns';
 import { getHighestOfferNumber, generateNextOfferNumber } from './domain/numbering';
+import { getOfferDisplayName, hasExplicitOfferName } from './domain/offerNaming';
 import {
   AuthorizerRecord,
   ClientRecord,
@@ -60,6 +62,7 @@ import {
   fetchPatterns,
   fetchStorageInfo,
   fetchTemplates,
+  renameOffer as apiRenameOffer,
   resetPattern as apiResetPattern,
   saveAuthorizer as apiSaveAuthorizer,
   saveClient as apiSaveClient,
@@ -86,6 +89,7 @@ import PatternConfiguratorModal from './components/PatternConfiguratorModal';
 import StorageBackupModal from './components/StorageBackupModal';
 import ValidationExportModal from './components/ValidationExportModal';
 import PdfPreviewModal from './components/PdfPreviewModal';
+import OfferNameModal, { OfferNameModalMode } from './components/OfferNameModal';
 
 function AppWorkspace() {
   const [offers, setOffers] = useState<UnifiedOffer[]>([]);
@@ -102,9 +106,15 @@ function AppWorkspace() {
   const [loadingStorageInfo, setLoadingStorageInfo] = useState(false);
   const [conflictedBlockIds, setConflictedBlockIds] = useState<string[]>([]);
   const [dirtyOfferIds, setDirtyOfferIds] = useState<Set<string>>(new Set());
+  const [persistedOfferIds, setPersistedOfferIds] = useState<Set<string>>(new Set());
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingOfferName, setSavingOfferName] = useState(false);
+  const [offerNameModal, setOfferNameModal] = useState<{
+    mode: OfferNameModalMode;
+    offer: UnifiedOffer;
+  } | null>(null);
   const [showDictionaries, setShowDictionaries] = useState(false);
   const [showClientsModal, setShowClientsModal] = useState(false);
   const [showAuthorizersModal, setShowAuthorizersModal] = useState(false);
@@ -169,6 +179,7 @@ function AppWorkspace() {
 
       if (loadedOffers.length > 0) {
         setOffers(loadedOffers);
+        setPersistedOfferIds(new Set(loadedOffers.map((o) => o.id)));
         setSelectedOfferId((prev) =>
           prev && loadedOffers.some((o) => o.id === prev) ? prev : loadedOffers[0].id
         );
@@ -183,6 +194,7 @@ function AppWorkspace() {
           buildOfferFromPattern('stacja_nz', loadedPatterns)
         ).offer;
         setOffers([starter]);
+        setPersistedOfferIds(new Set());
         setSelectedOfferId(starter.id);
         setActiveStationId(starter.stations[0]?.id || '');
       }
@@ -291,30 +303,18 @@ function AppWorkspace() {
   };
 
   const handleDuplicateOffer = (source: UnifiedOffer) => {
-    const highest = getHighestOfferNumber(offers);
-    const cloned: UnifiedOffer = JSON.parse(JSON.stringify(source));
-    cloned.id = makeId('enco');
-    cloned.numer_oferty = generateNextOfferNumber(highest);
-    cloned.data_oferty = new Date().toLocaleDateString('pl-PL');
-    cloned.stations = (cloned.stations || []).map((st, i) => ({
-      ...st,
-      id: makeId(`st-${i + 1}`),
-    }));
-    const synced = syncDocumentWithOffer({
-      ...cloned,
-      documentState: { blocks: [] },
-    }).offer;
-    setOffers((prev) => [synced, ...prev]);
-    setSelectedOfferId(synced.id);
-    setActiveStationId(synced.stations[0]?.id || '');
-    setDirtyOfferIds((prev) => new Set(prev).add(synced.id));
-    toast(`Powielono ofertę jako ${synced.numer_oferty}.`, 'success');
+    setOfferNameModal({ mode: 'clone', offer: source });
   };
 
   const handleDeleteOffer = async (target: UnifiedOffer) => {
     try {
       await apiDeleteOffer(target.id).catch(() => {
         // Might be unsaved client-only offer
+      });
+      setPersistedOfferIds((prev) => {
+        const next = new Set(prev);
+        next.delete(target.id);
+        return next;
       });
       const remaining = offers.filter((o) => o.id !== target.id);
       if (remaining.length === 0) {
@@ -329,28 +329,122 @@ function AppWorkspace() {
           setActiveStationId(remaining[0].stations[0]?.id || '');
         }
       }
-      toast(`Usunięto ofertę ${target.numer_oferty}.`, 'info');
+      toast(`Usunięto ofertę „${getOfferDisplayName(target)}” (${target.numer_oferty}).`, 'info');
     } catch (err: any) {
       toast(err?.message || 'Nie udało się usunąć oferty.', 'error');
     }
   };
 
-  const handleSaveOffer = async () => {
-    if (!activeOffer) return;
+  const persistOffer = async (offerToSave: UnifiedOffer) => {
     setSaving(true);
     try {
-      const saved = await apiSaveOffer(activeOffer);
+      const saved = await apiSaveOffer(offerToSave);
       updateOfferInList(saved, false);
+      setPersistedOfferIds((prev) => new Set(prev).add(saved.id));
       setDirtyOfferIds((prev) => {
         const next = new Set(prev);
         next.delete(saved.id);
         return next;
       });
-      toast(`Zapisano ofertę ${saved.numer_oferty}.`, 'success');
+      toast(`Zapisano ofertę „${getOfferDisplayName(saved)}” (${saved.numer_oferty}).`, 'success');
+      return saved;
     } catch (err: any) {
       toast(err?.message || 'Błąd podczas zapisu oferty.', 'error');
+      return null;
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSaveOffer = async () => {
+    if (!activeOffer) return;
+    if (!hasExplicitOfferName(activeOffer)) {
+      setOfferNameModal({ mode: 'first-save', offer: activeOffer });
+      return;
+    }
+    await persistOffer(activeOffer);
+  };
+
+  const handleOpenRenameModal = () => {
+    if (!activeOffer) return;
+    setOfferNameModal({ mode: 'rename', offer: activeOffer });
+  };
+
+  const handleConfirmOfferNameModal = async (enteredName: string) => {
+    if (!offerNameModal) return;
+    const { mode, offer: modalOffer } = offerNameModal;
+    setSavingOfferName(true);
+    try {
+      if (mode === 'first-save') {
+        const latestOffer =
+          activeOffer && activeOffer.id === modalOffer.id ? activeOffer : modalOffer;
+        const saved = await persistOffer({
+          ...latestOffer,
+          offerName: enteredName,
+        });
+        if (saved) {
+          setOfferNameModal(null);
+        }
+        return;
+      }
+
+      if (mode === 'rename') {
+        const target = offers.find((o) => o.id === modalOffer.id) || modalOffer;
+        if (persistedOfferIds.has(target.id)) {
+          const updatedFromServer = await apiRenameOffer(target.id, enteredName);
+          // Update ONLY independent offerName & timestamp in memory so unrelated edits & dirty state remain untouched
+          setOffers((prev) =>
+            prev.map((o) =>
+              o.id === target.id
+                ? {
+                    ...o,
+                    offerName: updatedFromServer.offerName || enteredName,
+                    updatedAt: updatedFromServer.updatedAt,
+                  }
+                : o
+            )
+          );
+        } else {
+          setOffers((prev) =>
+            prev.map((o) => (o.id === target.id ? { ...o, offerName: enteredName } : o))
+          );
+        }
+        toast(`Zmieniono nazwę oferty na „${enteredName}”.`, 'success');
+        setOfferNameModal(null);
+        return;
+      }
+
+      if (mode === 'clone') {
+        const highest = getHighestOfferNumber(offers);
+        const cloned: UnifiedOffer = JSON.parse(JSON.stringify(modalOffer));
+        cloned.id = makeId('enco');
+        cloned.offerName = enteredName;
+        cloned.numer_oferty = generateNextOfferNumber(highest);
+        cloned.data_oferty = new Date().toLocaleDateString('pl-PL');
+        cloned.stations = (cloned.stations || []).map((st, i) => ({
+          ...st,
+          id: makeId(`st-${i + 1}`),
+        }));
+        const synced = syncDocumentWithOffer({
+          ...cloned,
+          documentState: { blocks: [] },
+        }).offer;
+        const savedClone = await apiSaveOffer(synced);
+        setOffers((prev) => [savedClone, ...prev]);
+        setPersistedOfferIds((prev) => new Set(prev).add(savedClone.id));
+        setSelectedOfferId(savedClone.id);
+        setActiveStationId(savedClone.stations[0]?.id || '');
+        setConflictedBlockIds([]);
+        toast(
+          `Utworzono kopię oferty „${getOfferDisplayName(savedClone)}” (${savedClone.numer_oferty}).`,
+          'success'
+        );
+        setOfferNameModal(null);
+      }
+    } catch (err: any) {
+      toast(err?.message || 'Nie udało się zapisać nazwy oferty.', 'error');
+    } finally {
+      setSavingOfferName(false);
     }
   };
 
@@ -365,6 +459,11 @@ function AppWorkspace() {
         await apiSaveOffer(item);
       }
       setOffers((prev) => [...migrated, ...prev]);
+      setPersistedOfferIds((prev) => {
+        const next = new Set(prev);
+        migrated.forEach((m) => next.add(m.id));
+        return next;
+      });
       if (migrated[0]) {
         setSelectedOfferId(migrated[0].id);
         setActiveStationId(migrated[0].stations[0]?.id || '');
@@ -856,12 +955,54 @@ function AppWorkspace() {
         </div>
 
         {activeOffer && (
-          <div className="hidden md:flex items-center gap-2 text-xs text-slate-500 min-w-0">
-            <span className="font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+          <div className="hidden md:flex items-center gap-2.5 text-xs text-slate-500 min-w-0">
+            <div className="flex items-center gap-1 min-w-0 rounded-md border border-slate-200 bg-slate-50/80 px-2.5 py-1">
+              <span
+                data-testid="active-offer-name"
+                title={
+                  hasExplicitOfferName(activeOffer)
+                    ? activeOffer.offerName
+                    : persistedOfferIds.has(activeOffer.id)
+                    ? `${getOfferDisplayName(activeOffer)} (starsza oferta bez nazwy własnej)`
+                    : 'Nowa oferta — nazwa zostanie nadana przy pierwszym zapisie'
+                }
+                className={`truncate max-w-[240px] text-xs font-semibold ${
+                  hasExplicitOfferName(activeOffer)
+                    ? 'text-slate-900'
+                    : 'text-slate-600 italic'
+                }`}
+              >
+                {hasExplicitOfferName(activeOffer)
+                  ? activeOffer.offerName
+                  : persistedOfferIds.has(activeOffer.id)
+                  ? getOfferDisplayName(activeOffer)
+                  : 'Nowa oferta (bez nazwy)'}
+              </span>
+              {(persistedOfferIds.has(activeOffer.id) || hasExplicitOfferName(activeOffer)) && (
+                <button
+                  type="button"
+                  onClick={handleOpenRenameModal}
+                  aria-label="Zmień nazwę oferty"
+                  title="Zmień nazwę oferty"
+                  className="ml-0.5 shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-200/70 hover:text-[#004a99] transition-colors"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+            <span className="font-mono font-semibold text-slate-700 tabular-nums whitespace-nowrap">
               {activeOffer.numer_oferty}
             </span>
-            <span aria-hidden="true">/</span>
-            <span className="truncate max-w-[260px]">{activeOffer.klient_nazwa || 'Nowy klient'}</span>
+            {(hasExplicitOfferName(activeOffer) ||
+              !persistedOfferIds.has(activeOffer.id) ||
+              getOfferDisplayName(activeOffer) !== (activeOffer.klient_nazwa?.trim() || '')) && (
+              <>
+                <span aria-hidden="true">/</span>
+                <span className="truncate max-w-[200px]">
+                  {activeOffer.klient_nazwa || 'Nowy klient'}
+                </span>
+              </>
+            )}
             {isDirty && (
               <>
                 <span aria-hidden="true">·</span>
@@ -1276,6 +1417,32 @@ function AppWorkspace() {
           onClose={closePdfPreview}
           onDownload={handleDownloadPdf}
           onSystemPrint={handlePrintPdf}
+        />
+      )}
+      {/* Offer Name Modal (First save / Rename / Clone) */}
+      {offerNameModal && (
+        <OfferNameModal
+          mode={offerNameModal.mode}
+          initialValue={
+            offerNameModal.mode === 'rename'
+              ? offerNameModal.offer.offerName?.trim() ||
+                getOfferDisplayName(offerNameModal.offer)
+              : ''
+          }
+          contextLabel={
+            offerNameModal.mode === 'clone'
+              ? `Źródło: ${getOfferDisplayName(offerNameModal.offer)} (${offerNameModal.offer.numer_oferty})`
+              : `${offerNameModal.offer.numer_oferty}${
+                  offerNameModal.offer.klient_nazwa?.trim()
+                    ? ` · ${offerNameModal.offer.klient_nazwa.trim()}`
+                    : ''
+                }`
+          }
+          submitting={savingOfferName}
+          onCancel={() => {
+            if (!savingOfferName) setOfferNameModal(null);
+          }}
+          onConfirm={handleConfirmOfferNameModal}
         />
       )}
     </div>

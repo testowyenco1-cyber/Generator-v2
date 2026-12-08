@@ -29,6 +29,7 @@ import {
 } from './telemechanics';
 import { parseUnitMultiplier } from './multiUnit';
 import { normalizeScopeSection } from './scopeLists';
+import { normalizeOfferName } from './offerNaming';
 
 export function makeId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).substring(2, 9)}`;
@@ -377,8 +378,11 @@ export function migrateLegacyOffer(raw: any): UnifiedOffer {
 
   const stations = sourceStations.map((st, idx) => normalizeStationItem(st, raw, idx));
 
+  const normalizedOfferName = normalizeOfferName(raw?.offerName);
+
   return {
     id: raw?.id || makeId('enco'),
+    ...(normalizedOfferName ? { offerName: normalizedOfferName } : {}),
     offer_type: raw?.offer_type || stations[0]?.offer_type || 'stacja_nz',
     numer_oferty: String(raw?.numer_oferty || 'L. Dz. 154/01/26'),
     tytul_oferty: String(raw?.tytul_oferty || 'OFERTA DO ZAKUPU'),
@@ -702,6 +706,7 @@ export function createDefaultUnifiedOffer(
     return {
       ...cloned,
       id: makeId('enco'),
+      offerName: undefined,
       offer_type: type,
       data_oferty: dateStr,
       numer_oferty: nextNumerOferty,

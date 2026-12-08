@@ -122,6 +122,40 @@ async function startServer() {
     res.json({ status: "success", offer: newOffer });
   });
 
+  // Patch offer metadata (e.g. independent offerName)
+  app.patch("/api/offers/:id", (req, res) => {
+    const id = req.params.id;
+    const body = req.body;
+    if (!body || typeof body !== "object") {
+      return res.status(400).json({ error: "Nieprawidłowe dane aktualizacji oferty." });
+    }
+
+    const offers = readOffers();
+    const existingIndex = offers.findIndex((o) => o.id === id);
+    if (existingIndex < 0) {
+      return res.status(404).json({ error: "Nie znaleziono oferty o podanym ID." });
+    }
+
+    const rawName = typeof body.offerName === "string" ? body.offerName.trim() : "";
+    if ("offerName" in body && !rawName) {
+      return res.status(400).json({ error: "Nazwa oferty nie może być pusta." });
+    }
+
+    const updated = {
+      ...offers[existingIndex],
+      ...(rawName ? { offerName: rawName } : {}),
+      updatedAt: new Date().toISOString(),
+    };
+    offers[existingIndex] = updated;
+
+    const success = writeOffers(offers);
+    if (!success) {
+      return res.status(500).json({ error: "Nie udało się zapisać nazwy oferty." });
+    }
+
+    res.json({ status: "success", offer: updated });
+  });
+
   // Delete offer
   app.delete("/api/offers/:id", (req, res) => {
     const id = req.params.id;
