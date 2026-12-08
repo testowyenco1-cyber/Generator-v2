@@ -512,6 +512,7 @@ function AppWorkspace() {
       if (!activeOffer) return;
       handleStructuredOfferChange({
         ...activeOffer,
+        pokaz_autoryzacje: true,
         osoba_zatwierdzajaca: authorizer.imie_nazwisko,
         osoba_zatwierdzajaca_stanowisko: authorizer.stanowisko || '',
         osoba_zatwierdzajaca_telefon: authorizer.telefon || '',
@@ -522,38 +523,90 @@ function AppWorkspace() {
     [activeOffer, handleStructuredOfferChange, toast]
   );
 
-  const handleSaveActiveOfferAuthorizerToDb = useCallback(async () => {
-    if (!activeOffer || !activeOffer.osoba_zatwierdzajaca?.trim()) {
-      toast('Uzupełnij najpierw imię i nazwisko osoby autoryzującej.', 'error');
-      return;
-    }
-    const cleanName = activeOffer.osoba_zatwierdzajaca.trim().toLowerCase();
-    const cleanEmail = (activeOffer.osoba_zatwierdzajaca_email || '').trim().toLowerCase();
-    const existing = authorizers.find(
-      (a) =>
-        (cleanEmail && (a.email || '').trim().toLowerCase() === cleanEmail) ||
-        a.imie_nazwisko.trim().toLowerCase() === cleanName
-    );
-    try {
-      const res = await apiSaveAuthorizer({
-        id: existing?.id,
-        imie_nazwisko: activeOffer.osoba_zatwierdzajaca,
-        stanowisko: activeOffer.osoba_zatwierdzajaca_stanowisko || '',
-        telefon: activeOffer.osoba_zatwierdzajaca_telefon || '',
-        email: activeOffer.osoba_zatwierdzajaca_email || '',
-        notatki: existing?.notatki || '',
+  const handleApplyPreparerToOffer = useCallback(
+    (preparer: AuthorizerRecord) => {
+      if (!activeOffer) return;
+      handleStructuredOfferChange({
+        ...activeOffer,
+        pokaz_przygotowal: true,
+        osoba_przygotowujaca: preparer.imie_nazwisko,
+        osoba_przygotowujaca_stanowisko: preparer.stanowisko || '',
+        osoba_przygotowujaca_telefon: preparer.telefon || '',
+        osoba_przygotowujaca_email: preparer.email || '',
       });
-      setAuthorizers(res.authorizers);
-      toast(
-        existing
-          ? `Zaktualizowano osobę „${res.authorizer.imie_nazwisko}” w bazie.`
-          : `Dodano osobę „${res.authorizer.imie_nazwisko}” do bazy.`,
-        'success'
+      toast(`Wstawiono osobę przygotowującą „${preparer.imie_nazwisko}” do oferty.`, 'success');
+    },
+    [activeOffer, handleStructuredOfferChange, toast]
+  );
+
+  const handleSavePersonFromOfferToDb = useCallback(
+    async (role: 'authorizer' | 'preparer') => {
+      if (!activeOffer) return;
+      const name =
+        role === 'authorizer'
+          ? activeOffer.osoba_zatwierdzajaca
+          : activeOffer.osoba_przygotowujaca || '';
+      const position =
+        role === 'authorizer'
+          ? activeOffer.osoba_zatwierdzajaca_stanowisko || ''
+          : activeOffer.osoba_przygotowujaca_stanowisko || '';
+      const phone =
+        role === 'authorizer'
+          ? activeOffer.osoba_zatwierdzajaca_telefon || ''
+          : activeOffer.osoba_przygotowujaca_telefon || '';
+      const email =
+        role === 'authorizer'
+          ? activeOffer.osoba_zatwierdzajaca_email || ''
+          : activeOffer.osoba_przygotowujaca_email || '';
+
+      if (!name.trim()) {
+        toast(
+          role === 'authorizer'
+            ? 'Uzupełnij najpierw imię i nazwisko osoby autoryzującej.'
+            : 'Uzupełnij najpierw imię i nazwisko osoby przygotowującej.',
+          'error'
+        );
+        return;
+      }
+      const cleanName = name.trim().toLowerCase();
+      const cleanEmail = email.trim().toLowerCase();
+      const existing = authorizers.find(
+        (a) =>
+          (cleanEmail && (a.email || '').trim().toLowerCase() === cleanEmail) ||
+          a.imie_nazwisko.trim().toLowerCase() === cleanName
       );
-    } catch (err: any) {
-      toast(err?.message || 'Nie udało się zapisać osoby autoryzującej w bazie.', 'error');
-    }
-  }, [activeOffer, authorizers, toast]);
+      try {
+        const res = await apiSaveAuthorizer({
+          id: existing?.id,
+          imie_nazwisko: name,
+          stanowisko: position,
+          telefon: phone,
+          email,
+          notatki: existing?.notatki || '',
+        });
+        setAuthorizers(res.authorizers);
+        toast(
+          existing
+            ? `Zaktualizowano osobę „${res.authorizer.imie_nazwisko}” w bazie.`
+            : `Dodano osobę „${res.authorizer.imie_nazwisko}” do bazy.`,
+          'success'
+        );
+      } catch (err: any) {
+        toast(err?.message || 'Nie udało się zapisać osoby w bazie.', 'error');
+      }
+    },
+    [activeOffer, authorizers, toast]
+  );
+
+  const handleSaveActiveOfferAuthorizerToDb = useCallback(
+    () => handleSavePersonFromOfferToDb('authorizer'),
+    [handleSavePersonFromOfferToDb]
+  );
+
+  const handleSaveActiveOfferPreparerToDb = useCallback(
+    () => handleSavePersonFromOfferToDb('preparer'),
+    [handleSavePersonFromOfferToDb]
+  );
 
   const handleSaveFavorite = async (payload: {
     id?: string;
@@ -1022,6 +1075,7 @@ function AppWorkspace() {
                         offer={activeOffer}
                         constants={constants}
                         clients={clients}
+                        authorizers={authorizers}
                         favorites={favorites}
                         patterns={patterns}
                         onAddConstant={handleAddConstant}
@@ -1032,6 +1086,9 @@ function AppWorkspace() {
                         }}
                         onOpenClientsDatabase={() => setShowClientsModal(true)}
                         onApplyClientToOffer={handleApplyClientToOffer}
+                        onApplyAuthorizerToOffer={handleApplyAuthorizerToOffer}
+                        onApplyPreparerToOffer={handleApplyPreparerToOffer}
+                        onOpenAuthorizersDatabase={() => setShowAuthorizersModal(true)}
                         onOpenSaveFavoriteModal={() => setFavoritesModalMode('save')}
                         onOpenManageFavoritesModal={() => setFavoritesModalMode('manage')}
                         onInsertFavoriteStation={handleInsertFavoriteAsNewStation}
@@ -1057,6 +1114,8 @@ function AppWorkspace() {
                         onOpenClientsDatabase={() => setShowClientsModal(true)}
                         onApplyAuthorizerToOffer={handleApplyAuthorizerToOffer}
                         onSaveAuthorizerFromOffer={handleSaveActiveOfferAuthorizerToDb}
+                        onApplyPreparerToOffer={handleApplyPreparerToOffer}
+                        onSavePreparerFromOffer={handleSaveActiveOfferPreparerToDb}
                         onOpenAuthorizersDatabase={() => setShowAuthorizersModal(true)}
                         onAiEnhance={handleAiEnhance}
                       />

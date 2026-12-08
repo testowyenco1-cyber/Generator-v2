@@ -5,6 +5,12 @@
 
 import React from 'react';
 import { ENCO_COMPANY_SETTINGS } from '../../domain/constants';
+import {
+  ensureHeadingWithColon,
+  formatAuthEmailLine,
+  formatAuthPhoneLine,
+  resolveAuthorizationParties,
+} from '../../domain/documentGenerator';
 import { DocumentBlock, UnifiedOffer } from '../../domain/types';
 import { PageBlockSlice, splitLongParagraphText } from '../../pagination/paginator';
 import EncoLogo from '../EncoLogo';
@@ -450,7 +456,77 @@ export function StaticBlockView({
     case 'authorization': {
       const auth = block.authorization;
       if (!auth) return null;
+      const { showAuthorizer, showPreparer } = resolveAuthorizationParties(auth);
+      if (!showAuthorizer && !showPreparer) return null;
+
       const sigLabel = auth.signatureLabel ?? 'Podpis i pieczątka';
+
+      if (showAuthorizer && showPreparer) {
+        const authPhone = formatAuthPhoneLine(auth.phone);
+        const authEmail = formatAuthEmailLine(auth.email);
+        const prepPhone = formatAuthPhoneLine(auth.preparerPhone);
+        const prepEmail = formatAuthEmailLine(auth.preparerEmail);
+
+        return (
+          <div
+            data-testid="offer-authorization-block"
+            className="mt-2 grid grid-cols-2 divide-x divide-dashed divide-slate-300 rounded-md border border-dashed border-slate-300 bg-slate-50/30 text-[8.5pt]"
+          >
+            {/* Left: Ofertę autoryzował */}
+            <div data-testid="offer-authorizer-col" className="flex flex-col justify-between px-3.5 py-2.5 text-left">
+              <div>
+                <div className="text-[8pt] font-medium text-slate-600">
+                  {ensureHeadingWithColon(auth.heading, 'Ofertę autoryzował')}
+                </div>
+                <div className="mt-0.5 text-[10pt] font-bold text-slate-900">{auth.person}</div>
+                {auth.role && <div className="text-[8pt] text-slate-600">{auth.role}</div>}
+                {authPhone && (
+                  <div className="mt-0.5 font-mono text-[8pt] text-slate-700 tabular-nums">
+                    {authPhone}
+                  </div>
+                )}
+                {authEmail && <div className="text-[8pt] text-slate-700">{authEmail}</div>}
+              </div>
+              <div className="mt-5 border-t border-dotted border-slate-400 pt-1 text-[7.5pt] text-slate-500">
+                {sigLabel}
+              </div>
+            </div>
+
+            {/* Right: Ofertę przygotował */}
+            <div data-testid="offer-preparer-col" className="flex flex-col justify-between px-3.5 py-2.5 text-left">
+              <div>
+                <div className="text-[8pt] font-medium text-slate-600">
+                  {ensureHeadingWithColon(auth.preparerHeading, 'Ofertę przygotował')}
+                </div>
+                <div className="mt-0.5 text-[10pt] font-bold text-slate-900">
+                  {auth.preparerPerson || ''}
+                </div>
+                {auth.preparerRole && (
+                  <div className="text-[8pt] text-slate-600">{auth.preparerRole}</div>
+                )}
+                {prepPhone && (
+                  <div className="mt-0.5 font-mono text-[8pt] text-slate-700 tabular-nums">
+                    {prepPhone}
+                  </div>
+                )}
+                {prepEmail && <div className="text-[8pt] text-slate-700">{prepEmail}</div>}
+              </div>
+              <div className="mt-5 border-t border-dotted border-slate-400 pt-1 text-[7.5pt] text-slate-500">
+                {sigLabel}
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      const singleHeading = showAuthorizer
+        ? ensureHeadingWithColon(auth.heading, 'Ofertę autoryzował')
+        : ensureHeadingWithColon(auth.preparerHeading, 'Ofertę przygotował');
+      const singlePerson = showAuthorizer ? auth.person : auth.preparerPerson || '';
+      const singleRole = showAuthorizer ? auth.role : auth.preparerRole;
+      const singlePhone = formatAuthPhoneLine(showAuthorizer ? auth.phone : auth.preparerPhone);
+      const singleEmail = formatAuthEmailLine(showAuthorizer ? auth.email : auth.preparerEmail);
+
       return (
         <div
           data-testid="offer-authorization-block"
@@ -459,13 +535,16 @@ export function StaticBlockView({
           <div className="flex flex-1 flex-col justify-between text-left">
             <div>
               <div className="text-[8pt] uppercase tracking-wider text-slate-500">
-                {auth.heading}
+                {singleHeading}
               </div>
-              <div className="mt-0.5 text-[10.5pt] font-bold text-slate-900">{auth.person}</div>
-              {auth.role && <div className="text-[8.5pt] text-slate-600">{auth.role}</div>}
-              <div className="font-mono text-[8.5pt] text-slate-600 tabular-nums">
-                {[auth.phone, auth.email].filter(Boolean).join(' · ')}
-              </div>
+              <div className="mt-0.5 text-[10.5pt] font-bold text-slate-900">{singlePerson}</div>
+              {singleRole && <div className="text-[8.5pt] text-slate-600">{singleRole}</div>}
+              {singlePhone && (
+                <div className="font-mono text-[8.5pt] text-slate-600 tabular-nums">
+                  {singlePhone}
+                </div>
+              )}
+              {singleEmail && <div className="text-[8.5pt] text-slate-600">{singleEmail}</div>}
             </div>
             {auth.stampLabel && (
               <div className="pt-2 text-[7.5pt] text-slate-400">{auth.stampLabel}</div>

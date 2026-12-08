@@ -649,44 +649,124 @@ export default function LiveDocumentEditor({
 
       if (blk.kind === 'authorization' && blk.authorization) {
         const auth = blk.authorization;
+        const showAuth = auth.showAuthorizer !== false;
+        const showPrep = Boolean(auth.showPreparer);
         return (
-          <div className="grid grid-cols-2 gap-2 rounded border border-[#004a99] bg-blue-50/20 p-3 text-xs">
-            <input
-              type="text"
-              value={auth.person}
-              onChange={(e) =>
-                markEdited({ authorization: { ...auth, person: e.target.value } })
-              }
-              placeholder="Imię i nazwisko"
-              className="rounded border border-slate-300 bg-white px-2 py-1 font-bold"
-            />
-            <input
-              type="text"
-              value={auth.role || ''}
-              onChange={(e) =>
-                markEdited({ authorization: { ...auth, role: e.target.value } })
-              }
-              placeholder="Stanowisko"
-              className="rounded border border-slate-300 bg-white px-2 py-1"
-            />
-            <input
-              type="text"
-              value={auth.phone}
-              onChange={(e) =>
-                markEdited({ authorization: { ...auth, phone: e.target.value } })
-              }
-              placeholder="Telefon"
-              className="rounded border border-slate-300 bg-white px-2 py-1"
-            />
-            <input
-              type="text"
-              value={auth.email}
-              onChange={(e) =>
-                markEdited({ authorization: { ...auth, email: e.target.value } })
-              }
-              placeholder="E-mail"
-              className="rounded border border-slate-300 bg-white px-2 py-1"
-            />
+          <div className="space-y-3 rounded border border-[#004a99] bg-blue-50/20 p-3 text-xs">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5 rounded border border-slate-200 bg-white p-2.5">
+                <label className="flex items-center gap-2 font-bold text-slate-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showAuth}
+                    onChange={(e) =>
+                      markEdited({
+                        authorization: { ...auth, showAuthorizer: e.target.checked },
+                      })
+                    }
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-[#004a99]"
+                  />
+                  <span>Ofertę autoryzował</span>
+                </label>
+                {showAuth && (
+                  <div className="grid grid-cols-1 gap-1.5">
+                    <input
+                      type="text"
+                      value={auth.person}
+                      onChange={(e) =>
+                        markEdited({ authorization: { ...auth, person: e.target.value } })
+                      }
+                      placeholder="Imię i nazwisko"
+                      className="rounded border border-slate-300 bg-white px-2 py-1 font-bold"
+                    />
+                    <input
+                      type="text"
+                      value={auth.role || ''}
+                      onChange={(e) =>
+                        markEdited({ authorization: { ...auth, role: e.target.value } })
+                      }
+                      placeholder="Stanowisko (opcjonalnie)"
+                      className="rounded border border-slate-300 bg-white px-2 py-1"
+                    />
+                    <input
+                      type="text"
+                      value={auth.phone}
+                      onChange={(e) =>
+                        markEdited({ authorization: { ...auth, phone: e.target.value } })
+                      }
+                      placeholder="Telefon"
+                      className="rounded border border-slate-300 bg-white px-2 py-1"
+                    />
+                    <input
+                      type="text"
+                      value={auth.email}
+                      onChange={(e) =>
+                        markEdited({ authorization: { ...auth, email: e.target.value } })
+                      }
+                      placeholder="E-mail"
+                      className="rounded border border-slate-300 bg-white px-2 py-1"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-1.5 rounded border border-slate-200 bg-white p-2.5">
+                <label className="flex items-center gap-2 font-bold text-slate-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showPrep}
+                    onChange={(e) =>
+                      markEdited({
+                        authorization: { ...auth, showPreparer: e.target.checked },
+                      })
+                    }
+                    className="h-3.5 w-3.5 rounded border-slate-300 text-[#004a99]"
+                  />
+                  <span>Ofertę przygotował</span>
+                </label>
+                {showPrep && (
+                  <div className="grid grid-cols-1 gap-1.5">
+                    <input
+                      type="text"
+                      value={auth.preparerPerson || ''}
+                      onChange={(e) =>
+                        markEdited({ authorization: { ...auth, preparerPerson: e.target.value } })
+                      }
+                      placeholder="Imię i nazwisko"
+                      className="rounded border border-slate-300 bg-white px-2 py-1 font-bold"
+                    />
+                    <input
+                      type="text"
+                      value={auth.preparerRole || ''}
+                      onChange={(e) =>
+                        markEdited({ authorization: { ...auth, preparerRole: e.target.value } })
+                      }
+                      placeholder="Stanowisko (opcjonalnie)"
+                      className="rounded border border-slate-300 bg-white px-2 py-1"
+                    />
+                    <input
+                      type="text"
+                      value={auth.preparerPhone || ''}
+                      onChange={(e) =>
+                        markEdited({ authorization: { ...auth, preparerPhone: e.target.value } })
+                      }
+                      placeholder="Telefon"
+                      className="rounded border border-slate-300 bg-white px-2 py-1"
+                    />
+                    <input
+                      type="text"
+                      value={auth.preparerEmail || ''}
+                      onChange={(e) =>
+                        markEdited({ authorization: { ...auth, preparerEmail: e.target.value } })
+                      }
+                      placeholder="E-mail"
+                      className="rounded border border-slate-300 bg-white px-2 py-1"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+
             <input
               type="text"
               value={auth.signatureLabel ?? 'Podpis i pieczątka'}
@@ -694,7 +774,7 @@ export default function LiveDocumentEditor({
                 markEdited({ authorization: { ...auth, signatureLabel: e.target.value } })
               }
               placeholder="Etykieta miejsca na podpis / pieczątkę"
-              className="col-span-2 rounded border border-slate-300 bg-white px-2 py-1 text-slate-700"
+              className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-slate-700"
             />
           </div>
         );

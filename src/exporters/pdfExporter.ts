@@ -6,7 +6,13 @@
 import { jsPDF } from 'jspdf';
 import { ENCO_COMPANY_SETTINGS } from '../domain/constants';
 import { DocumentBlock, UnifiedOffer } from '../domain/types';
-import { generateDocumentBlocksFromOffer } from '../domain/documentGenerator';
+import {
+  ensureHeadingWithColon,
+  formatAuthEmailLine,
+  formatAuthPhoneLine,
+  generateDocumentBlocksFromOffer,
+  resolveAuthorizationParties,
+} from '../domain/documentGenerator';
 
 export interface GeneratedPdfResult {
   blob: Blob;
@@ -1061,46 +1067,170 @@ export async function buildOfferPdf(offer: UnifiedOffer): Promise<GeneratedPdfRe
 
     if (blk.kind === 'authorization' && blk.authorization) {
       const auth = blk.authorization;
-      const h = 33;
+      const { showAuthorizer, showPreparer } = resolveAuthorizationParties(auth);
+      if (!showAuthorizer && !showPreparer) {
+        continue;
+      }
+
+      const sigLabel = auth.signatureLabel ?? 'Podpis i pieczątka';
+
+      if (showAuthorizer && showPreparer) {
+        const boxH = 40;
+        ensureSpace(boxH + 4);
+        const startY = y + 2;
+        const halfW = CONTENT_W / 2;
+
+        doc.setFillColor(...SLATE_50);
+        doc.setDrawColor(...SLATE_300);
+        doc.setLineWidth(0.28);
+        if (typeof (doc as any).setLineDashPattern === 'function') {
+          (doc as any).setLineDashPattern([1.2, 1.2], 0);
+        }
+        doc.roundedRect(MARGIN_X, startY, CONTENT_W, boxH, 1.2, 1.2, 'FD');
+        doc.line(MARGIN_X + halfW, startY, MARGIN_X + halfW, startY + boxH);
+
+        const drawPartyCol = (
+          colX: number,
+          colW: number,
+          headingText: string,
+          personName: string,
+          roleText: string | undefined,
+          phoneText: string | undefined,
+          emailText: string | undefined
+        ) => {
+          const padX = colX + 4;
+          const maxTextW = colW - 8;
+
+          doc.setFont(fontName, 'normal');
+          doc.setFontSize(8.0);
+          doc.setTextColor(...SLATE_600);
+          doc.text(headingText, padX, startY + 5.5);
+
+          doc.setFont(fontName, 'bold');
+          doc.setFontSize(9.8);
+          doc.setTextColor(...SLATE_900);
+          doc.text(personName || '', padX, startY + 10.5);
+
+          let curY = startY + 14.8;
+          if (roleText) {
+            doc.setFont(fontName, 'normal');
+            doc.setFontSize(8.0);
+            doc.setTextColor(...SLATE_600);
+            doc.text(doc.splitTextToSize(roleText, maxTextW).slice(0, 1), padX, curY);
+            curY += 4.0;
+          }
+          const pLine = formatAuthPhoneLine(phoneText);
+          if (pLine) {
+            doc.setFont(fontName, 'normal');
+            doc.setFontSize(8.0);
+            doc.setTextColor(...SLATE_800);
+            doc.text(doc.splitTextToSize(pLine, maxTextW).slice(0, 1), padX, curY);
+            curY += 4.0;
+          }
+          const eLine = formatAuthEmailLine(emailText);
+          if (eLine) {
+            doc.setFont(fontName, 'normal');
+            doc.setFontSize(8.0);
+            doc.setTextColor(...SLATE_800);
+            doc.text(doc.splitTextToSize(eLine, maxTextW).slice(0, 1), padX, curY);
+          }
+
+          // Dotted signature line at bottom of column
+          const sigLineY = startY + boxH - 6.5;
+          doc.setDrawColor(...SLATE_500);
+          if (typeof (doc as any).setLineDashPattern === 'function') {
+            (doc as any).setLineDashPattern([0.8, 0.8], 0);
+          }
+          doc.line(padX, sigLineY, colX + colW - 4, sigLineY);
+          if (typeof (doc as any).setLineDashPattern === 'function') {
+            (doc as any).setLineDashPattern([], 0);
+          }
+
+          doc.setFont(fontName, 'normal');
+          doc.setFontSize(7.4);
+          doc.setTextColor(...SLATE_500);
+          doc.text(sigLabel, padX, startY + boxH - 2.3);
+        };
+
+        drawPartyCol(
+          MARGIN_X,
+          halfW,
+          ensureHeadingWithColon(auth.heading, 'Ofertę autoryzował'),
+          auth.person,
+          auth.role,
+          auth.phone,
+          auth.email
+        );
+        drawPartyCol(
+          MARGIN_X + halfW,
+          halfW,
+          ensureHeadingWithColon(auth.preparerHeading, 'Ofertę przygotował'),
+          auth.preparerPerson || '',
+          auth.preparerRole,
+          auth.preparerPhone,
+          auth.preparerEmail
+        );
+
+        y = startY + boxH + 3;
+        pageHasContent = true;
+        continue;
+      }
+
+      const h = 35;
       ensureSpace(h + 2);
 
       doc.setDrawColor(...SLATE_200);
       doc.setLineWidth(0.3);
       doc.line(MARGIN_X, y + 2, PAGE_W - MARGIN_X, y + 2);
 
-      // Left side: authorizing person details
+      const singleHeading = showAuthorizer
+        ? ensureHeadingWithColon(auth.heading, 'Ofertę autoryzował')
+        : ensureHeadingWithColon(auth.preparerHeading, 'Ofertę przygotował');
+      const singlePerson = showAuthorizer ? auth.person : auth.preparerPerson || '';
+      const singleRole = showAuthorizer ? auth.role : auth.preparerRole;
+      const singlePhone = formatAuthPhoneLine(showAuthorizer ? auth.phone : auth.preparerPhone);
+      const singleEmail = formatAuthEmailLine(showAuthorizer ? auth.email : auth.preparerEmail);
+
+      // Left side: active party details
       doc.setFont(fontName, 'normal');
       doc.setFontSize(7.8);
       doc.setTextColor(...SLATE_500);
-      doc.text((auth.heading || 'OFERTĘ AUTORYZOWAŁ').toUpperCase(), MARGIN_X, y + 7.5);
+      doc.text(singleHeading.toUpperCase(), MARGIN_X, y + 7.5);
 
       doc.setFont(fontName, 'bold');
       doc.setFontSize(10.2);
       doc.setTextColor(...SLATE_900);
-      doc.text(auth.person || '', MARGIN_X, y + 12.5);
+      doc.text(singlePerson || '', MARGIN_X, y + 12.5);
 
       let infoY = y + 17;
-      if (auth.role) {
+      if (singleRole) {
         doc.setFont(fontName, 'normal');
         doc.setFontSize(8.5);
         doc.setTextColor(...SLATE_600);
-        doc.text(auth.role, MARGIN_X, infoY);
+        doc.text(singleRole, MARGIN_X, infoY);
         infoY += 4.2;
       }
 
-      const contact = [auth.phone, auth.email].filter(Boolean).join(' · ');
-      if (contact) {
+      if (singlePhone) {
         doc.setFont(fontName, 'normal');
         doc.setFontSize(8.2);
         doc.setTextColor(...SLATE_600);
-        doc.text(contact, MARGIN_X, infoY);
+        doc.text(singlePhone, MARGIN_X, infoY);
+        infoY += 4.0;
+      }
+
+      if (singleEmail) {
+        doc.setFont(fontName, 'normal');
+        doc.setFontSize(8.2);
+        doc.setTextColor(...SLATE_600);
+        doc.text(singleEmail, MARGIN_X, infoY);
       }
 
       if (auth.stampLabel || 'Dokument elektroniczny ENCO') {
         doc.setFont(fontName, 'normal');
         doc.setFontSize(7.4);
         doc.setTextColor(...SLATE_500);
-        doc.text(auth.stampLabel || 'Dokument elektroniczny ENCO', MARGIN_X, y + 28.5);
+        doc.text(auth.stampLabel || 'Dokument elektroniczny ENCO', MARGIN_X, y + 31.0);
       }
 
       // Right side: dedicated space for physical stamp & signature
@@ -1128,7 +1258,6 @@ export async function buildOfferPdf(offer: UnifiedOffer): Promise<GeneratedPdfRe
         (doc as any).setLineDashPattern([], 0);
       }
 
-      const sigLabel = auth.signatureLabel ?? 'Podpis i pieczątka';
       doc.setFont(fontName, 'normal');
       doc.setFontSize(7.4);
       doc.setTextColor(...SLATE_500);

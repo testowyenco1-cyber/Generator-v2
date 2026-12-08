@@ -45,6 +45,8 @@ interface DetailedModeEditorProps {
   onOpenClientsDatabase: () => void;
   onApplyAuthorizerToOffer: (authorizer: AuthorizerRecord) => void;
   onSaveAuthorizerFromOffer: () => void;
+  onApplyPreparerToOffer: (preparer: AuthorizerRecord) => void;
+  onSavePreparerFromOffer: () => void;
   onOpenAuthorizersDatabase: () => void;
   onAiEnhance?: (text: string, context: string, apply: (val: string) => void) => void;
 }
@@ -71,6 +73,8 @@ export default function DetailedModeEditor({
   onOpenClientsDatabase,
   onApplyAuthorizerToOffer,
   onSaveAuthorizerFromOffer,
+  onApplyPreparerToOffer,
+  onSavePreparerFromOffer,
   onOpenAuthorizersDatabase,
   onAiEnhance,
 }: DetailedModeEditorProps) {
@@ -304,6 +308,7 @@ export default function DetailedModeEditor({
             onSaveClientFromOffer={onSaveClientFromOffer}
             onOpenClientsDatabase={onOpenClientsDatabase}
             onApplyAuthorizerToOffer={onApplyAuthorizerToOffer}
+            onApplyPreparerToOffer={onApplyPreparerToOffer}
             onOpenAuthorizersDatabase={onOpenAuthorizersDatabase}
             onAiEnhance={onAiEnhance}
           />
@@ -357,6 +362,8 @@ export default function DetailedModeEditor({
             onChangeStation={handleStationChange}
             onApplyAuthorizerToOffer={onApplyAuthorizerToOffer}
             onSaveAuthorizerFromOffer={onSaveAuthorizerFromOffer}
+            onApplyPreparerToOffer={onApplyPreparerToOffer}
+            onSavePreparerFromOffer={onSavePreparerFromOffer}
             onOpenAuthorizersDatabase={onOpenAuthorizersDatabase}
           />
         )}

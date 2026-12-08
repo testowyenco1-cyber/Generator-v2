@@ -4,8 +4,11 @@
  */
 
 import {
+  AuthorizationPayload,
   BuildingSpec,
+  DEFAULT_AUTHORIZER_PERSON,
   DEFAULT_AUXILIARY_POWER_DESCRIPTION,
+  DEFAULT_PREPARER_PERSON,
   DocumentBlock,
   DocumentBulletItem,
   LvSwitchgearSpec,
@@ -245,30 +248,44 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
         });
       }
 
-      buildingItems.push({
-        id: 'b-conduits-heading',
-        label: tx.buildingConduitsHeading || 'Przepusty kablowe',
-        text: '',
-        level: 0,
-      });
-      buildingItems.push({
-        id: 'b-conduits-nn',
-        label: 'nN',
-        text: `${b.przepusty_nn || '0'}× ${b.przepusty_nn_typ || 'BWS 100'}`,
-        level: 1,
-      });
-      buildingItems.push({
-        id: 'b-conduits-sn',
-        label: 'SN',
-        text: `${b.przepusty_sn || '0'}× ${b.przepusty_sn_typ || 'BWS 150'}`,
-        level: 1,
-      });
-      buildingItems.push({
-        id: 'b-conduits-earth',
-        label: 'Uziemienie',
-        text: `${b.przepusty_uziemienie || '0'}× ${b.przepusty_uziemienie_typ || 'HEA'}`,
-        level: 1,
-      });
+      const conduitEntries: Array<{ id: string; label: string; text: string }> = [];
+      if (hasPositiveConduitCount(b.przepusty_nn)) {
+        conduitEntries.push({
+          id: 'b-conduits-nn',
+          label: 'nN',
+          text: `${String(b.przepusty_nn).trim()}× ${b.przepusty_nn_typ || 'BWS 100'}`,
+        });
+      }
+      if (hasPositiveConduitCount(b.przepusty_sn)) {
+        conduitEntries.push({
+          id: 'b-conduits-sn',
+          label: 'SN',
+          text: `${String(b.przepusty_sn).trim()}× ${b.przepusty_sn_typ || 'BWS 150'}`,
+        });
+      }
+      if (hasPositiveConduitCount(b.przepusty_uziemienie)) {
+        conduitEntries.push({
+          id: 'b-conduits-earth',
+          label: 'Uziemienie',
+          text: `${String(b.przepusty_uziemienie).trim()}× ${b.przepusty_uziemienie_typ || 'HEA'}`,
+        });
+      }
+      if (conduitEntries.length > 0) {
+        buildingItems.push({
+          id: 'b-conduits-heading',
+          label: tx.buildingConduitsHeading || 'Przepusty kablowe',
+          text: '',
+          level: 0,
+        });
+        conduitEntries.forEach((entry) => {
+          buildingItems.push({
+            id: entry.id,
+            label: entry.label,
+            text: entry.text,
+            level: 1,
+          });
+        });
+      }
 
       if (tx.showBuildingInternalInst && tx.buildingInternalInstText.trim() !== '') {
         buildingItems.push({
@@ -286,30 +303,44 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
         });
       }
 
-      buildingItems.push({
-        id: 'b-ral-heading',
-        label: tx.buildingRalHeading || 'Kolorystyka RAL',
-        text: '',
-        level: 0,
-      });
-      buildingItems.push({
-        id: 'b-ral-obudowa',
-        label: 'Obudowa',
-        text: b.kolor_obudowa || 'standard',
-        level: 1,
-      });
-      buildingItems.push({
-        id: 'b-ral-stolarka',
-        label: 'Stolarka i drzwi',
-        text: b.kolor_slusarka || 'standard',
-        level: 1,
-      });
-      buildingItems.push({
-        id: 'b-ral-dach',
-        label: 'Dach',
-        text: b.kolor_dach || b.kolor_slusarka || 'standard',
-        level: 1,
-      });
+      const ralEntries: Array<{ id: string; label: string; text: string }> = [];
+      if (isColorSelected(b.kolor_obudowa)) {
+        ralEntries.push({
+          id: 'b-ral-obudowa',
+          label: 'Obudowa',
+          text: String(b.kolor_obudowa).trim(),
+        });
+      }
+      if (isColorSelected(b.kolor_slusarka)) {
+        ralEntries.push({
+          id: 'b-ral-stolarka',
+          label: 'Stolarka i drzwi',
+          text: String(b.kolor_slusarka).trim(),
+        });
+      }
+      if (isColorSelected(b.kolor_dach)) {
+        ralEntries.push({
+          id: 'b-ral-dach',
+          label: 'Dach',
+          text: String(b.kolor_dach).trim(),
+        });
+      }
+      if (ralEntries.length > 0) {
+        buildingItems.push({
+          id: 'b-ral-heading',
+          label: tx.buildingRalHeading || 'Kolorystyka RAL',
+          text: '',
+          level: 0,
+        });
+        ralEntries.forEach((entry) => {
+          buildingItems.push({
+            id: entry.id,
+            label: entry.label,
+            text: entry.text,
+            level: 1,
+          });
+        });
+      }
 
       const doorLines = splitDoorAndVentilationLines(b.drzwi_typ_ilosc || '');
       if (doorLines.length > 0) {
@@ -917,16 +948,30 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
       }
 
       case 'authorization': {
+        const showAuthorizer = offer.pokaz_autoryzacje !== false;
+        const showPreparer = offer.pokaz_przygotowal !== false;
+        if (!showAuthorizer && !showPreparer) {
+          break;
+        }
         blocks.push(
           makeGeneratedBlock('closing:auth', {
             kind: 'authorization',
             keepWithNext: false,
             authorization: {
-              heading: offerHeadings.authorizationHeading,
-              person: offer.osoba_zatwierdzajaca || 'Barbara Baprawska',
-              role: offer.osoba_zatwierdzajaca_stanowisko || 'Specjalista ds. Ofertowania',
-              phone: offer.osoba_zatwierdzajaca_telefon || '(22) 543 72 31',
-              email: offer.osoba_zatwierdzajaca_email || 'bbaprawska@grupaenco.pl',
+              showAuthorizer,
+              showPreparer,
+              heading: offerHeadings.authorizationHeading || 'Ofertę autoryzował',
+              person: offer.osoba_zatwierdzajaca || DEFAULT_AUTHORIZER_PERSON.imie_nazwisko,
+              role:
+                offer.osoba_zatwierdzajaca_stanowisko ?? DEFAULT_AUTHORIZER_PERSON.stanowisko,
+              phone: offer.osoba_zatwierdzajaca_telefon || DEFAULT_AUTHORIZER_PERSON.telefon,
+              email: offer.osoba_zatwierdzajaca_email || DEFAULT_AUTHORIZER_PERSON.email,
+              preparerHeading: offerHeadings.preparerHeading || 'Ofertę przygotował',
+              preparerPerson: offer.osoba_przygotowujaca || DEFAULT_PREPARER_PERSON.imie_nazwisko,
+              preparerRole:
+                offer.osoba_przygotowujaca_stanowisko ?? DEFAULT_PREPARER_PERSON.stanowisko,
+              preparerPhone: offer.osoba_przygotowujaca_telefon || DEFAULT_PREPARER_PERSON.telefon,
+              preparerEmail: offer.osoba_przygotowujaca_email || DEFAULT_PREPARER_PERSON.email,
               stampLabel: offerStatic.authStampLabel,
               signatureLabel: offerStatic.authSignatureLabel || 'Podpis i pieczątka',
             },
@@ -1092,3 +1137,72 @@ export function refreshBlockFromUpstream(offer: UnifiedOffer, blockId: string): 
     documentState: { blocks: nextBlocks },
   };
 }
+
+export function formatAuthPhoneLine(raw?: string): string {
+  const clean = (raw || '').trim();
+  if (!clean) return '';
+  if (/^(tel|kom)\b/i.test(clean)) return clean;
+  return `tel. ${clean}`;
+}
+
+export function formatAuthEmailLine(raw?: string): string {
+  const clean = (raw || '').trim();
+  if (!clean) return '';
+  if (/^e-?mail\s*:/i.test(clean)) return clean;
+  return `e-mail: ${clean}`;
+}
+
+export function ensureHeadingWithColon(raw: string | undefined, fallback: string): string {
+  const clean = (raw || fallback).trim();
+  if (!clean) return `${fallback}:`;
+  return clean.endsWith(':') ? clean : `${clean}:`;
+}
+
+export function hasPositiveConduitCount(raw: unknown): boolean {
+  if (raw === undefined || raw === null) return false;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  if (
+    lower === 'brak' ||
+    lower === 'nie' ||
+    lower === 'nie dotyczy' ||
+    lower === '-' ||
+    lower === '—'
+  ) {
+    return false;
+  }
+  const match = trimmed.replace(',', '.').match(/^-?\d+(?:\.\d+)?/);
+  if (match) {
+    const num = Number(match[0]);
+    return Number.isFinite(num) && num > 0;
+  }
+  return true;
+}
+
+export function isColorSelected(raw: unknown): boolean {
+  if (raw === undefined || raw === null) return false;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  return (
+    lower !== 'brak' &&
+    lower !== 'brak koloru' &&
+    lower !== 'nie wybrano' &&
+    lower !== 'nie dotyczy' &&
+    lower !== 'none' &&
+    lower !== '-' &&
+    lower !== '—'
+  );
+}
+
+export function resolveAuthorizationParties(auth: AuthorizationPayload): {
+  showAuthorizer: boolean;
+  showPreparer: boolean;
+} {
+  return {
+    showAuthorizer: auth.showAuthorizer !== false,
+    showPreparer: Boolean(auth.showPreparer),
+  };
+}
+

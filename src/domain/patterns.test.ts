@@ -188,3 +188,33 @@ test('validateStationPatternRecord rejects empty critical headings or footer com
   assert.equal(normalized.BEK.stationType, 'BEK');
   assert.ok(normalized.NZ.documentConfig.footer.companyName.length > 0);
 });
+
+test('patterns independently store authorizer/preparer visibility, defaults, and preparerHeading per NZ/BEK type', () => {
+  const store = createFactoryPatternsStore();
+
+  store.BEK.offerDefaults.pokaz_autoryzacje = false;
+  store.BEK.offerDefaults.pokaz_przygotowal = true;
+  store.BEK.offerDefaults.osoba_przygotowujaca = 'Janina Nowak';
+  store.BEK.offerDefaults.osoba_przygotowujaca_email = 'jnowak@grupaenco.pl';
+  store.BEK.documentConfig.headings.preparerHeading = 'Sporządził ofertę BEK';
+
+  // NZ defaults untouched
+  assert.equal(store.NZ.offerDefaults.pokaz_autoryzacje, true);
+  assert.equal(store.NZ.offerDefaults.pokaz_przygotowal, true);
+  assert.equal(store.NZ.offerDefaults.osoba_przygotowujaca, 'Aleksander Loghmari');
+  assert.equal(store.NZ.documentConfig.headings.preparerHeading, 'Ofertę przygotował');
+
+  const bekOffer = buildOfferFromPattern('stacja_bek', store, 'L. Dz. 77/02/26');
+  assert.equal(bekOffer.pokaz_autoryzacje, false);
+  assert.equal(bekOffer.pokaz_przygotowal, true);
+  assert.equal(bekOffer.osoba_przygotowujaca, 'Janina Nowak');
+
+  const bekBlocks = generateDocumentBlocksFromOffer(bekOffer);
+  const authBlk = bekBlocks.find((b) => b.kind === 'authorization');
+  assert.ok(authBlk?.authorization);
+  assert.equal(authBlk.authorization.showAuthorizer, false);
+  assert.equal(authBlk.authorization.showPreparer, true);
+  assert.equal(authBlk.authorization.preparerHeading, 'Sporządził ofertę BEK');
+  assert.equal(authBlk.authorization.preparerPerson, 'Janina Nowak');
+});
+

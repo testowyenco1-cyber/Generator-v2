@@ -224,8 +224,19 @@ function buildSeedAuthorizersFromOffers(offers: any[]): any[] {
       id: `auth-seed-${seeded.length + 1}`,
       imie_nazwisko: 'Barbara Baprawska',
       stanowisko: 'Specjalista ds. Ofertowania',
-      telefon: '(22) 543 72 31',
+      telefon: 'tel. (22) 543 72 31; kom. 602 511 977',
       email: 'bbaprawska@grupaenco.pl',
+      notatki: '',
+      updatedAt: new Date().toISOString(),
+    });
+  }
+  if (!seen.has('aleksander loghmari')) {
+    seeded.push({
+      id: `auth-seed-${seeded.length + 1}`,
+      imie_nazwisko: 'Aleksander Loghmari',
+      stanowisko: '',
+      telefon: 'tel. (22) 543 72 25; kom. 512 346 797',
+      email: 'dh@grupaenco.pl',
       notatki: '',
       updatedAt: new Date().toISOString(),
     });

@@ -10,6 +10,7 @@ import {
   Copy,
   Plus,
   Search,
+  ShieldCheck,
   SlidersHorizontal,
   Star,
   Trash2,
@@ -23,6 +24,7 @@ import {
   switchStationTypeOnly,
 } from '../../domain/patterns';
 import {
+  AuthorizerRecord,
   ClientRecord,
   PatternStationType,
   StationFavorite,
@@ -44,6 +46,11 @@ import {
   syncLvOutgoingWithCount,
   syncMvPolesWithTotalCount,
 } from '../../domain/switchgear';
+import {
+  getTableBuildingTypeOptions,
+  resolveTableBuildingTypeSelectValue,
+  toggleStationAuxPower,
+} from '../../domain/tableHelpers';
 import {
   applyTelemechanicsVariant,
   resolveTelemechanicsVariant,
@@ -71,6 +78,7 @@ interface TableModeEditorProps {
   offer: UnifiedOffer;
   constants: ConstantLists;
   clients: ClientRecord[];
+  authorizers?: AuthorizerRecord[];
   favorites: StationFavorite[];
   patterns: StationPatternsStore;
   onAddConstant?: (listKey: keyof ConstantLists, val: string) => void;
@@ -78,6 +86,9 @@ interface TableModeEditorProps {
   onOpenDetailedStation: (stationId: string) => void;
   onOpenClientsDatabase: () => void;
   onApplyClientToOffer: (client: ClientRecord) => void;
+  onApplyAuthorizerToOffer?: (authorizer: AuthorizerRecord) => void;
+  onApplyPreparerToOffer?: (preparer: AuthorizerRecord) => void;
+  onOpenAuthorizersDatabase?: () => void;
   onOpenSaveFavoriteModal: () => void;
   onOpenManageFavoritesModal: () => void;
   onInsertFavoriteStation: (favorite: StationFavorite) => void;
@@ -97,6 +108,7 @@ export default function TableModeEditor({
   offer,
   constants,
   clients,
+  authorizers = [],
   favorites,
   patterns,
   onAddConstant,
@@ -104,6 +116,9 @@ export default function TableModeEditor({
   onOpenDetailedStation,
   onOpenClientsDatabase,
   onApplyClientToOffer,
+  onApplyAuthorizerToOffer,
+  onApplyPreparerToOffer,
+  onOpenAuthorizersDatabase,
   onOpenSaveFavoriteModal,
   onOpenManageFavoritesModal,
   onInsertFavoriteStation,
@@ -111,7 +126,9 @@ export default function TableModeEditor({
   const { confirm, toast } = useDialog();
   const [expandedIds, setExpandedIds] = React.useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery] = React.useState('');
-  const [typeFilter, setTypeFilter] = React.useState<'ALL' | 'NZ' | 'BEK' | 'KOMPONENTY' | 'OTHER'>('ALL');
+  const [typeFilter, setTypeFilter] = React.useState<
+    'ALL' | 'NZ' | 'BEK' | 'KOMPONENTY' | 'OTHER'
+  >('ALL');
   const [pendingTypeSwitch, setPendingTypeSwitch] = React.useState<{
     station: StationItem;
     stationIndex: number;
@@ -143,9 +160,13 @@ export default function TableModeEditor({
     const currentUpper = String(primaryBuilding?.typ_budynku || '').trim().toUpperCase();
     const targetUpper = String(val || '').trim().toUpperCase();
     const fromType: PatternStationType | null =
-      currentUpper === 'NZ' || currentUpper === 'BEK' ? (currentUpper as PatternStationType) : null;
+      currentUpper === 'NZ' || currentUpper === 'BEK'
+        ? (currentUpper as PatternStationType)
+        : null;
     const toType: PatternStationType | null =
-      targetUpper === 'NZ' || targetUpper === 'BEK' ? (targetUpper as PatternStationType) : null;
+      targetUpper === 'NZ' || targetUpper === 'BEK'
+        ? (targetUpper as PatternStationType)
+        : null;
 
     if (fromType && toType && fromType !== toType) {
       setPendingTypeSwitch({
@@ -158,14 +179,16 @@ export default function TableModeEditor({
       return;
     }
 
-    const isComp = val === 'komponenty';
+    const isComp = targetUpper === 'KOMPONENTY';
     updateStation(st.id, (prev) => {
       const prevBlds = getStationBuildings(prev);
-      const nextBlds = prevBlds.map((b, bIdx) => (bIdx === 0 ? { ...b, typ_budynku: val } : b));
+      const nextBlds = prevBlds.map((b, bIdx) =>
+        bIdx === 0 ? { ...b, typ_budynku: isComp ? 'komponenty' : val } : b
+      );
       return {
         ...withStationBuildings(prev, nextBlds),
         offer_type:
-          val === 'BEK' ? 'stacja_bek' : isComp ? 'komponenty' : 'stacja_nz',
+          targetUpper === 'BEK' ? 'stacja_bek' : isComp ? 'komponenty' : 'stacja_nz',
         pomin_budynek_stacji: isComp,
       };
     });
@@ -280,10 +303,10 @@ export default function TableModeEditor({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              Pozycje oferty — zestawienie i konfiguracja
+              Pozycje oferty — szybka konfiguracja techniczna
             </h2>
             <p className="text-xs text-slate-500">
-              Edytuj parametry bezpośrednio w tabeli lub rozwiń wiersz, aby skonfigurować szczegóły stacji.
+              Konfiguruj główne parametry stacji w tabeli, a szczegółowe pola rozdzielnicy nN, obudowy i SN po rozwinięciu pozycji.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -352,7 +375,10 @@ export default function TableModeEditor({
         {/* Quick Offer Metadata Row */}
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
-            <label htmlFor="table-offer-num" className="mb-1 block text-xs font-semibold text-slate-600">
+            <label
+              htmlFor="table-offer-num"
+              className="mb-1 block text-xs font-semibold text-slate-600"
+            >
               Numer oferty
             </label>
             <input
@@ -365,7 +391,10 @@ export default function TableModeEditor({
           </div>
           <div>
             <div className="mb-1 flex items-center justify-between gap-2">
-              <label htmlFor="table-client-name" className="block text-xs font-semibold text-slate-600">
+              <label
+                htmlFor="table-client-name"
+                className="block text-xs font-semibold text-slate-600"
+              >
                 Zamawiający / Klient
               </label>
               <button
@@ -406,7 +435,10 @@ export default function TableModeEditor({
             </div>
           </div>
           <div>
-            <label htmlFor="table-offer-date" className="mb-1 block text-xs font-semibold text-slate-600">
+            <label
+              htmlFor="table-offer-date"
+              className="mb-1 block text-xs font-semibold text-slate-600"
+            >
               Data wystawienia
             </label>
             <input
@@ -418,7 +450,10 @@ export default function TableModeEditor({
             />
           </div>
           <div className="sm:col-span-3">
-            <label htmlFor="table-offer-subject" className="mb-1 block text-xs font-semibold text-slate-600">
+            <label
+              htmlFor="table-offer-subject"
+              className="mb-1 block text-xs font-semibold text-slate-600"
+            >
               Przedmiot oferty (linia „Dot.” — niezależna od nazw stacji)
             </label>
             <input
@@ -437,7 +472,7 @@ export default function TableModeEditor({
         </div>
       </div>
 
-      {/* Main 2-Level Editable Stations Table */}
+      {/* Main Editable Stations Table (V2) */}
       <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
         {/* Table Sub-toolbar: Count + Search + Filter + Expand/Collapse All */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/70 px-4 py-2.5">
@@ -511,7 +546,7 @@ export default function TableModeEditor({
                 }}
                 className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100"
               >
-                {expandedCount > 0 ? 'Zwiń wszystkie' : 'Rozwiń wszystkie'}
+                {expandedCount > 0 ? 'Zwiń parametry' : 'Rozwiń wszystkie'}
               </button>
             )}
           </div>
@@ -520,24 +555,25 @@ export default function TableModeEditor({
         <div className="overflow-x-auto">
           <table
             data-testid="stations-quick-table"
-            className="w-full min-w-[960px] table-fixed border-collapse text-left text-xs"
+            className="w-full min-w-[980px] table-fixed border-collapse text-left text-xs"
           >
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
-                <th className="w-[54px] px-1.5 py-2.5 text-center whitespace-nowrap">Lp.</th>
+                <th className="w-[46px] px-1.5 py-2.5 text-center whitespace-nowrap">Lp.</th>
                 <th className="px-1.5 py-2.5 whitespace-nowrap">Stacja</th>
-                <th className="w-[172px] px-1.5 py-2.5 whitespace-nowrap">Obudowa</th>
-                <th className="w-[144px] px-1.5 py-2.5 whitespace-nowrap">Rozdzielnica SN</th>
+                <th className="w-[178px] px-1.5 py-2.5 whitespace-nowrap">Obudowa</th>
+                <th className="w-[154px] px-1.5 py-2.5 whitespace-nowrap">Rozdzielnica SN</th>
                 <th className="w-[164px] px-1.5 py-2.5 whitespace-nowrap">Rozdzielnica NN</th>
-                <th className="w-[136px] px-1.5 py-2.5 whitespace-nowrap">Telemechanika</th>
-                <th className="w-[112px] px-1.5 py-2.5 text-right whitespace-nowrap">Cena netto</th>
-                <th className="w-[96px] px-1.5 py-2.5 text-right whitespace-nowrap">Akcje</th>
+                <th className="w-[142px] px-1.5 py-2.5 whitespace-nowrap">Telemechanika</th>
+                <th className="w-[82px] px-1.5 py-2.5 text-center whitespace-nowrap">RPW i TPW</th>
+                <th className="w-[104px] px-1.5 py-2.5 text-right whitespace-nowrap">Cena netto</th>
+                <th className="w-[104px] px-1.5 py-2.5 text-right whitespace-nowrap">Akcje</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
               {visibleEntries.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-xs text-slate-500">
+                  <td colSpan={9} className="px-4 py-8 text-center text-xs text-slate-500">
                     Brak pozycji spełniających kryteria filtrowania.{' '}
                     <button
                       type="button"
@@ -554,8 +590,18 @@ export default function TableModeEditor({
               ) : (
                 visibleEntries.map(({ st, realIndex }) => {
                   const isExpanded = Boolean(expandedIds[st.id]);
+                  const stationLabel = st.post_temat?.trim() || `Poz. ${realIndex + 1}`;
                   const buildings = getStationBuildings(st);
                   const primaryBuilding = buildings[0] || st.budynek;
+                  const buildingTypeOptions = getTableBuildingTypeOptions(
+                    constants.typy_stacji,
+                    primaryBuilding?.typ_budynku
+                  );
+                  const buildingTypeSelectValue = resolveTableBuildingTypeSelectValue(
+                    primaryBuilding?.typ_budynku,
+                    st.pomin_budynek_stacji
+                  );
+
                   const mvUnits = getStationMvSwitchgears(st);
                   const primaryMv = mvUnits[0] || st.rozdzielnica_sn;
                   const lvUnits = getStationLvSwitchgears(st);
@@ -576,6 +622,7 @@ export default function TableModeEditor({
                   const nnActive = !st.pomin_rozdzielnice_NN;
                   const teleActive =
                     !st.pomin_telemechanike && Boolean(st.telemechanika?.wlaczone);
+                  const auxEnabled = Boolean(st.potrzeby_wlasne?.wlaczone ?? false);
                   const currentNnVariant = getLvOutgoingVariantDisplay(primaryLv);
                   const hasLegacyNnVariant =
                     Boolean(currentNnVariant) && !isCanonicalLvVariant(currentNnVariant);
@@ -584,9 +631,10 @@ export default function TableModeEditor({
 
                   return (
                     <React.Fragment key={st.id}>
+                      {/* LEVEL 1: Primary Station Summary & Quick Controls */}
                       <tr
                         className={`align-top transition-colors ${
-                          isExpanded ? 'bg-blue-50/40' : 'hover:bg-slate-50/70'
+                          isExpanded ? 'bg-blue-50/40' : 'hover:bg-slate-50/60'
                         }`}
                       >
                         {/* 1. Lp. + Expand Toggle */}
@@ -597,8 +645,8 @@ export default function TableModeEditor({
                               aria-expanded={isExpanded}
                               aria-label={
                                 isExpanded
-                                  ? `Zwiń szczegóły pozycji ${st.post_temat || realIndex + 1}`
-                                  : `Rozwiń szczegóły pozycji ${st.post_temat || realIndex + 1}`
+                                  ? `Zwiń szczegóły pozycji ${stationLabel}`
+                                  : `Rozwiń szczegóły pozycji ${stationLabel}`
                               }
                               data-testid={`station-expand-toggle-${st.id}`}
                               onClick={() => toggleExpand(st.id)}
@@ -620,7 +668,7 @@ export default function TableModeEditor({
                           </div>
                         </td>
 
-                        {/* 2. Stacja (Nazwa + typ / status) */}
+                        {/* 2. Stacja */}
                         <td className="px-1.5 py-2.5">
                           <div className="space-y-1">
                             <input
@@ -634,7 +682,7 @@ export default function TableModeEditor({
                                   post_temat: e.target.value,
                                 }))
                               }
-                              className="w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-900 focus:border-[#004a99] focus:outline-none"
+                              className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-900 focus:border-[#004a99] focus:outline-none"
                             />
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span
@@ -648,19 +696,13 @@ export default function TableModeEditor({
                               >
                                 {typeTag}
                               </span>
-                              {st.potrzeby_wlasne?.wlaczone && (
-                                <span
-                                  title="Uwzględniono rozdzielnicę i transformator potrzeb własnych"
-                                  className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700"
-                                >
-                                  + Potrzeby własne
-                                </span>
-                              )}
-                              {(buildings.length > 1 || mvUnits.length > 1 || lvUnits.length > 1) && (
+                              {(buildings.length > 1 ||
+                                mvUnits.length > 1 ||
+                                lvUnits.length > 1) && (
                                 <button
                                   type="button"
                                   onClick={() => onOpenDetailedStation(st.id)}
-                                  className="text-[10px] font-semibold text-[#004a99] underline"
+                                  className="text-[11px] font-semibold text-[#004a99] underline"
                                 >
                                   Wiele jednostek
                                 </button>
@@ -669,23 +711,23 @@ export default function TableModeEditor({
                           </div>
                         </td>
 
-                        {/* 3. Obudowa (Typ + Liczba budynków + Wymiary dł × szer × wys) */}
+                        {/* 3. Obudowa (Słownik typów + Qty + Wymiary dł × szer × wys) */}
                         <td className="px-1.5 py-2.5">
                           <div className="space-y-1.5">
                             <div className="flex items-center gap-1">
                               <select
-                                aria-label={`Typ obudowy ${st.post_temat}`}
-                                value={primaryBuilding?.typ_budynku || 'NZ'}
+                                aria-label={`Typ obudowy ${stationLabel}`}
+                                value={buildingTypeSelectValue}
                                 onChange={(e) =>
                                   requestBuildingTypeChange(st, realIndex, e.target.value)
                                 }
-                                className="w-0 min-w-0 flex-1 truncate rounded-md border border-slate-300 bg-white px-1.5 py-1 text-xs font-medium text-slate-900 focus:border-[#004a99] focus:outline-none"
+                                className="w-0 min-w-0 flex-1 truncate rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-900 focus:border-[#004a99] focus:outline-none"
                               >
-                                <option value="NZ">NZ</option>
-                                <option value="BEK">BEK</option>
-                                <option value="ZKSN">ZKSN</option>
-                                <option value="OBUDOWA">OBUDOWA</option>
-                                <option value="komponenty">Komponenty</option>
+                                {buildingTypeOptions.map((opt) => (
+                                  <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                  </option>
+                                ))}
                               </select>
                               {!isKomponenty &&
                                 (buildings.length > 1 ? (
@@ -693,13 +735,13 @@ export default function TableModeEditor({
                                     type="button"
                                     onClick={() => onOpenDetailedStation(st.id)}
                                     title={`${buildings.length} osobne budynki (łącznie ${totalBuildingQty} szt.) — edytuj w Szczegółach`}
-                                    className="shrink-0 rounded-md border border-[#004a99]/30 bg-blue-50 px-1.5 py-1 font-mono text-[11px] font-bold text-[#004a99] hover:bg-blue-100 tabular-nums"
+                                    className="shrink-0 rounded-md border border-[#004a99]/30 bg-blue-50 px-1.5 py-1 font-mono text-xs font-bold text-[#004a99] hover:bg-blue-100 tabular-nums"
                                   >
-                                    {buildings.length}b / {totalBuildingQty}×
+                                    {buildings.length}b/{totalBuildingQty}×
                                   </button>
                                 ) : (
                                   <select
-                                    aria-label={`Liczba budynków ${st.post_temat}`}
+                                    aria-label={`Liczba budynków ${stationLabel}`}
                                     title="Liczba identycznych budynków / modułów"
                                     value={String(buildingQty)}
                                     onChange={(e) => {
@@ -732,7 +774,7 @@ export default function TableModeEditor({
                             <div className="flex items-center gap-0.5">
                               <input
                                 type="text"
-                                aria-label={`Długość ${st.post_temat}`}
+                                aria-label={`Długość ${stationLabel}`}
                                 disabled={isKomponenty}
                                 value={isKomponenty ? '—' : primaryBuilding.wymiary_dlugosc}
                                 onChange={(e) =>
@@ -745,12 +787,12 @@ export default function TableModeEditor({
                                   })
                                 }
                                 placeholder="Dł"
-                                className="w-11 min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-1 py-1 text-center font-mono text-[11px] tabular-nums focus:border-[#004a99] focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                                className="w-11 min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-1 py-1 text-center font-mono text-xs tabular-nums focus:border-[#004a99] focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
                               />
-                              <span className="text-[11px] text-slate-400">×</span>
+                              <span className="text-xs text-slate-400">×</span>
                               <input
                                 type="text"
-                                aria-label={`Szerokość ${st.post_temat}`}
+                                aria-label={`Szerokość ${stationLabel}`}
                                 disabled={isKomponenty}
                                 value={isKomponenty ? '—' : primaryBuilding.wymiary_szerokosc}
                                 onChange={(e) =>
@@ -763,12 +805,12 @@ export default function TableModeEditor({
                                   })
                                 }
                                 placeholder="Szer"
-                                className="w-11 min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-1 py-1 text-center font-mono text-[11px] tabular-nums focus:border-[#004a99] focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                                className="w-11 min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-1 py-1 text-center font-mono text-xs tabular-nums focus:border-[#004a99] focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
                               />
-                              <span className="text-[11px] text-slate-400">×</span>
+                              <span className="text-xs text-slate-400">×</span>
                               <input
                                 type="text"
-                                aria-label={`Wysokość ${st.post_temat}`}
+                                aria-label={`Wysokość ${stationLabel}`}
                                 disabled={isKomponenty}
                                 value={isKomponenty ? '—' : primaryBuilding.wymiary_wysokosc}
                                 onChange={(e) =>
@@ -781,19 +823,19 @@ export default function TableModeEditor({
                                   })
                                 }
                                 placeholder="Wys"
-                                className="w-11 min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-1 py-1 text-center font-mono text-[11px] tabular-nums focus:border-[#004a99] focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                                className="w-11 min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-1 py-1 text-center font-mono text-xs tabular-nums focus:border-[#004a99] focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
                               />
-                              <span className="pl-0.5 text-[10px] text-slate-400">m</span>
+                              <span className="pl-0.5 text-[11px] text-slate-400">m</span>
                             </div>
                           </div>
                         </td>
 
-                        {/* 4. Rozdzielnica SN (Typ + Liczba kpl. + Ilość pól) */}
+                        {/* 4. Rozdzielnica SN (Typ ze słownika + Liczba kpl. + Ilość pól) */}
                         <td className="px-1.5 py-2.5">
                           <div className="space-y-1.5">
                             <div className="flex items-center gap-1">
                               <select
-                                aria-label={`Rodzaj rozdzielnicy SN ${st.post_temat}`}
+                                aria-label={`Rodzaj rozdzielnicy SN ${stationLabel}`}
                                 disabled={st.pomin_rozdzielnice_SN}
                                 value={primaryMv.typ}
                                 onChange={(e) =>
@@ -821,14 +863,14 @@ export default function TableModeEditor({
                                   <button
                                     type="button"
                                     onClick={() => onOpenDetailedStation(st.id)}
-                                    title={`${mvUnits.length} osobne rozdzielnice SN (łącznie ${totalMvQty} kpl.) — edytuj w Szczegółach`}
-                                    className="shrink-0 rounded-md border border-[#004a99]/30 bg-blue-50 px-1.5 py-1 font-mono text-[11px] font-bold text-[#004a99] hover:bg-blue-100 tabular-nums"
+                                    title={`${mvUnits.length} osobne rozdzielnice SN (łącznie ${totalMvQty} kpl.)`}
+                                    className="shrink-0 rounded-md border border-[#004a99]/30 bg-blue-50 px-1.5 py-1 font-mono text-xs font-bold text-[#004a99] hover:bg-blue-100 tabular-nums"
                                   >
                                     {mvUnits.length}j/{totalMvQty}×
                                   </button>
                                 ) : (
                                   <select
-                                    aria-label={`Liczba rozdzielnic SN ${st.post_temat}`}
+                                    aria-label={`Liczba rozdzielnic SN ${stationLabel}`}
                                     title="Liczba rozdzielnic SN w stacji"
                                     value={String(mvQty)}
                                     onChange={(e) => {
@@ -879,7 +921,7 @@ export default function TableModeEditor({
                                 <span className="text-[11px] text-slate-500 shrink-0">Pola:</span>
                                 <input
                                   type="text"
-                                  aria-label={`Ilość pól SN ${st.post_temat}`}
+                                  aria-label={`Ilość pól SN ${stationLabel}`}
                                   value={primaryMv.ilosc_pol}
                                   onChange={(e) =>
                                     updateStation(st.id, (prev) => {
@@ -893,7 +935,7 @@ export default function TableModeEditor({
                                     })
                                   }
                                   placeholder="np. 4-polowa"
-                                  className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2 py-1 font-mono text-[11px] tabular-nums focus:border-[#004a99] focus:outline-none"
+                                  className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2 py-1 font-mono text-xs tabular-nums focus:border-[#004a99] focus:outline-none"
                                 />
                               </div>
                             )}
@@ -906,14 +948,16 @@ export default function TableModeEditor({
                             <div className="flex items-center gap-1">
                               <button
                                 type="button"
-                                aria-label={`Rozdzielnica NN ${st.post_temat}: ${nnActive ? 'TAK' : 'NIE'}`}
+                                aria-label={`Rozdzielnica NN ${stationLabel}: ${
+                                  nnActive ? 'TAK' : 'NIE'
+                                }`}
                                 onClick={() =>
                                   updateStation(st.id, (prev) => ({
                                     ...prev,
                                     pomin_rozdzielnice_NN: !prev.pomin_rozdzielnice_NN,
                                   }))
                                 }
-                                className={`inline-flex w-10 shrink-0 items-center justify-center rounded-md border px-1 py-1 text-xs font-bold transition-colors ${
+                                className={`inline-flex w-9 shrink-0 items-center justify-center rounded-md border px-1 py-1 text-xs font-bold transition-colors ${
                                   nnActive
                                     ? 'border-[#004a99] bg-blue-50 text-[#004a99]'
                                     : 'border-slate-200 bg-slate-100 text-slate-500'
@@ -926,14 +970,14 @@ export default function TableModeEditor({
                                   <button
                                     type="button"
                                     onClick={() => onOpenDetailedStation(st.id)}
-                                    title={`${lvUnits.length} osobne rozdzielnice nN (łącznie ${totalLvQty} kpl.) — edytuj w Szczegółach`}
-                                    className="shrink-0 rounded-md border border-[#004a99]/30 bg-blue-50 px-1.5 py-1 font-mono text-[11px] font-bold text-[#004a99] hover:bg-blue-100 tabular-nums"
+                                    title={`${lvUnits.length} osobne rozdzielnice nN (łącznie ${totalLvQty} kpl.)`}
+                                    className="shrink-0 rounded-md border border-[#004a99]/30 bg-blue-50 px-1.5 py-1 font-mono text-xs font-bold text-[#004a99] hover:bg-blue-100 tabular-nums"
                                   >
                                     {lvUnits.length}j/{totalLvQty}×
                                   </button>
                                 ) : (
                                   <select
-                                    aria-label={`Liczba rozdzielnic NN ${st.post_temat}`}
+                                    aria-label={`Liczba rozdzielnic NN ${stationLabel}`}
                                     title="Liczba rozdzielnic nN w stacji"
                                     value={String(lvQty)}
                                     onChange={(e) => {
@@ -963,7 +1007,7 @@ export default function TableModeEditor({
                                 ))}
                               <input
                                 type="text"
-                                aria-label={`Ilość pól NN ${st.post_temat}`}
+                                aria-label={`Ilość pól NN ${stationLabel}`}
                                 disabled={!nnActive}
                                 value={nnActive ? primaryLv.ilosc_pol : '—'}
                                 onChange={(e) =>
@@ -985,7 +1029,7 @@ export default function TableModeEditor({
 
                             <div>
                               <select
-                                aria-label={`Typ pola odpływowego NN ${st.post_temat}`}
+                                aria-label={`Typ pola odpływowego NN ${stationLabel}`}
                                 disabled={!nnActive}
                                 value={nnActive ? currentNnVariant : ''}
                                 onChange={(e) =>
@@ -997,7 +1041,7 @@ export default function TableModeEditor({
                                     return withStationLvSwitchgears(prev, nextLv);
                                   })
                                 }
-                                className="w-full rounded-md border border-slate-300 bg-white px-1.5 py-1 text-[11px] text-slate-900 focus:border-[#004a99] focus:outline-none disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400"
+                                className="w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 focus:border-[#004a99] focus:outline-none disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400"
                               >
                                 {!nnActive && <option value="">—</option>}
                                 {nnActive && hasLegacyNnVariant && (
@@ -1012,8 +1056,8 @@ export default function TableModeEditor({
                                 ))}
                               </select>
                               {nnActive && sl3Poles > 0 && (
-                                <div className="mt-0.5 text-[10px] font-medium text-amber-700 leading-tight">
-                                  w tym SL3-3-3: {sl3Units}× = {sl3Poles}p
+                                <div className="mt-0.5 text-[11px] font-medium text-amber-700 leading-tight">
+                                  SL3-3-3: {sl3Units}× = {sl3Poles}p
                                 </div>
                               )}
                             </div>
@@ -1024,7 +1068,7 @@ export default function TableModeEditor({
                         <td className="px-1.5 py-2.5">
                           <div className="space-y-1">
                             <select
-                              aria-label={`Telemechanika ${st.post_temat}`}
+                              aria-label={`Telemechanika ${stationLabel}`}
                               value={
                                 teleActive
                                   ? resolveTelemechanicsVariant(st.telemechanika)
@@ -1050,7 +1094,7 @@ export default function TableModeEditor({
                                   };
                                 });
                               }}
-                              className={`w-full rounded-md border px-1.5 py-1 text-xs focus:border-[#004a99] focus:outline-none ${
+                              className={`w-full rounded-md border px-2 py-1 text-xs focus:border-[#004a99] focus:outline-none ${
                                 teleActive
                                   ? 'border-slate-300 bg-white font-medium text-slate-900'
                                   : 'border-slate-200 bg-slate-100 text-slate-500'
@@ -1068,7 +1112,7 @@ export default function TableModeEditor({
                               resolveTelemechanicsVariant(st.telemechanika) === 'Własny opis' && (
                                 <input
                                   type="text"
-                                  aria-label={`Własny opis telemechaniki ${st.post_temat}`}
+                                  aria-label={`Własny opis telemechaniki ${stationLabel}`}
                                   value={st.telemechanika.sterownik}
                                   placeholder="Wpisz opis..."
                                   onChange={(e) =>
@@ -1083,14 +1127,14 @@ export default function TableModeEditor({
                                       },
                                     }))
                                   }
-                                  className="w-full rounded-md border border-slate-300 bg-white px-1.5 py-1 text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-[#004a99] focus:outline-none"
+                                  className="w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#004a99] focus:outline-none"
                                 />
                               )}
 
                             {teleActive && st.telemechanika.sensory?.trim() && (
                               <div
                                 title={st.telemechanika.sensory}
-                                className="truncate text-[10px] text-slate-500"
+                                className="truncate text-[11px] text-slate-500"
                               >
                                 {st.telemechanika.sensory}
                               </div>
@@ -1098,12 +1142,57 @@ export default function TableModeEditor({
                           </div>
                         </td>
 
-                        {/* 7. Cena netto */}
+                        {/* 7. RPW i TPW (Tak / Nie) */}
+                        <td className="px-1.5 py-2.5 text-center">
+                          <div
+                            role="group"
+                            aria-label={`RPW i TPW ${stationLabel}`}
+                            data-testid={`station-rpw-toggle-${st.id}`}
+                            className="inline-flex w-full rounded-md border border-slate-300 bg-slate-50 p-0.5"
+                          >
+                            <button
+                              type="button"
+                              aria-label={`RPW i TPW ${stationLabel}: Tak`}
+                              aria-pressed={auxEnabled}
+                              onClick={() =>
+                                updateStation(st.id, (prev) =>
+                                  toggleStationAuxPower(prev, true)
+                                )
+                              }
+                              className={`flex-1 rounded px-1.5 py-1 text-[11px] font-bold transition-colors ${
+                                auxEnabled
+                                  ? 'bg-[#004a99] text-white shadow-sm'
+                                  : 'text-slate-600 hover:text-slate-900'
+                              }`}
+                            >
+                              Tak
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`RPW i TPW ${stationLabel}: Nie`}
+                              aria-pressed={!auxEnabled}
+                              onClick={() =>
+                                updateStation(st.id, (prev) =>
+                                  toggleStationAuxPower(prev, false)
+                                )
+                              }
+                              className={`flex-1 rounded px-1.5 py-1 text-[11px] font-bold transition-colors ${
+                                !auxEnabled
+                                  ? 'bg-slate-700 text-white shadow-sm'
+                                  : 'text-slate-600 hover:text-slate-900'
+                              }`}
+                            >
+                              Nie
+                            </button>
+                          </div>
+                        </td>
+
+                        {/* 8. Cena netto */}
                         <td className="px-1.5 py-2.5">
                           <div className="flex items-center rounded-md border border-slate-300 bg-white focus-within:border-[#004a99]">
                             <input
                               type="text"
-                              aria-label={`Cena netto ${st.post_temat}`}
+                              aria-label={`Cena netto ${stationLabel}`}
                               value={st.cena.cena_netto}
                               onChange={(e) => {
                                 const raw = e.target.value;
@@ -1118,47 +1207,39 @@ export default function TableModeEditor({
                               }}
                               className="w-full min-w-0 bg-transparent px-1.5 py-1 text-right font-mono text-xs font-bold text-slate-900 tabular-nums focus:outline-none"
                             />
-                            <span className="shrink-0 pr-1.5 text-[11px] font-medium text-slate-400">
+                            <span className="shrink-0 pr-1.5 text-xs font-medium text-slate-400">
                               zł
                             </span>
                           </div>
-                          {st.cena.opis_ceny?.trim() && (
-                            <div
-                              title={st.cena.opis_ceny}
-                              className="mt-0.5 truncate text-right text-[10px] text-slate-500"
-                            >
-                              {st.cena.opis_ceny}
-                            </div>
-                          )}
                         </td>
 
-                        {/* 8. Akcje */}
+                        {/* 9. Akcje */}
                         <td className="px-1.5 py-2.5 text-right">
                           <div className="inline-flex items-center gap-1">
                             <button
                               type="button"
                               onClick={() => handleCopyStation(st)}
-                              aria-label={`Kopiuj stację ${st.post_temat}`}
+                              aria-label={`Kopiuj stację ${stationLabel}`}
                               title="Duplikuj pozycję"
-                              className="rounded-md border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-100"
+                              className="rounded-md border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-100"
                             >
                               <Copy className="h-3.5 w-3.5" />
                             </button>
                             <button
                               type="button"
                               onClick={() => onOpenDetailedStation(st.id)}
-                              aria-label={`Szczegóły stacji ${st.post_temat}`}
+                              aria-label={`Szczegóły stacji ${stationLabel}`}
                               title="Otwórz w Konfiguratorze szczegółowym (Tryb 2)"
-                              className="rounded-md border border-[#004a99]/30 bg-blue-50/70 p-1 text-[#004a99] hover:bg-blue-100 transition-colors"
+                              className="rounded-md border border-[#004a99]/30 bg-blue-50/70 p-1.5 text-[#004a99] hover:bg-blue-100 transition-colors"
                             >
                               <SlidersHorizontal className="h-3.5 w-3.5" />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteStation(st)}
-                              aria-label={`Usuń stację ${st.post_temat}`}
+                              aria-label={`Usuń stację ${stationLabel}`}
                               title="Usuń pozycję"
-                              className="rounded-md border border-slate-200 bg-white p-1 text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                              className="rounded-md border border-slate-200 bg-white p-1.5 text-slate-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -1166,10 +1247,10 @@ export default function TableModeEditor({
                         </td>
                       </tr>
 
-                      {/* LEVEL 2: Inline Expandable Mini-Configurator */}
+                      {/* LEVEL 2: Inline Expandable Technical Details (Obudowa, SN, NN Poles, Tele, Custom Points) */}
                       {isExpanded && (
                         <tr>
-                          <td colSpan={8} className="p-0">
+                          <td colSpan={9} className="p-0">
                             <StationExpandedPanel
                               station={st}
                               stationIndex={realIndex}
@@ -1230,6 +1311,152 @@ export default function TableModeEditor({
               {formatPLN(totals.totalBrutto)}
             </span>
           </div>
+        </div>
+      </div>
+
+      {/* Quick Signatories Bar (Authorizer + Preparer) */}
+      <div
+        data-testid="table-signatories-bar"
+        className="rounded-xl border border-slate-200 bg-white px-5 py-3.5 space-y-2.5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-bold text-slate-800">
+            Podpisy na końcu oferty (Ofertę autoryzował / Ofertę przygotował)
+          </div>
+          {onOpenAuthorizersDatabase && (
+            <button
+              type="button"
+              onClick={onOpenAuthorizersDatabase}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 text-[#004a99]" />
+              <span>Baza osób ({authorizers.length})</span>
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+          {/* Ofertę autoryzował */}
+          {(() => {
+            const showAuth = offer.pokaz_autoryzacje !== false;
+            return (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2">
+                <button
+                  type="button"
+                  data-testid="toggle-authorizer-table"
+                  aria-label="Przełącz Ofertę autoryzował w tabeli"
+                  aria-pressed={showAuth}
+                  onClick={() =>
+                    onChangeOffer({ ...offer, pokaz_autoryzacje: !showAuth })
+                  }
+                  className={`rounded-md border px-2 py-1 text-[11px] font-bold transition-colors shrink-0 ${
+                    showAuth
+                      ? 'border-[#004a99] bg-blue-50 text-[#004a99]'
+                      : 'border-slate-300 bg-white text-slate-500'
+                  }`}
+                >
+                  {showAuth ? 'TAK' : 'NIE'}
+                </button>
+                <span className="text-xs font-semibold text-slate-700 shrink-0">
+                  Ofertę autoryzował:
+                </span>
+                {showAuth ? (
+                  <div className="flex min-w-[200px] flex-1 items-center gap-1.5">
+                    <input
+                      type="text"
+                      aria-label="Osoba autoryzująca ofertę"
+                      value={offer.osoba_zatwierdzajaca}
+                      onChange={(e) =>
+                        onChangeOffer({ ...offer, osoba_zatwierdzajaca: e.target.value })
+                      }
+                      className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-900 focus:border-[#004a99] focus:outline-none"
+                    />
+                    {authorizers.length > 0 && onApplyAuthorizerToOffer && (
+                      <select
+                        aria-label="Wybierz osobę autoryzującą z bazy"
+                        value=""
+                        onChange={(e) => {
+                          const found = authorizers.find((a) => a.id === e.target.value);
+                          if (found) onApplyAuthorizerToOffer(found);
+                        }}
+                        className="w-28 shrink-0 rounded-md border border-slate-300 bg-white px-1.5 py-1 text-xs text-slate-700 focus:border-[#004a99] focus:outline-none"
+                      >
+                        <option value="">Z bazy...</option>
+                        {authorizers.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.imie_nazwisko}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                ) : (
+                  <span className="text-xs text-slate-500">Pominięto na końcu oferty</span>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* Ofertę przygotował */}
+          {(() => {
+            const showPrep = offer.pokaz_przygotowal !== false;
+            return (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2">
+                <button
+                  type="button"
+                  data-testid="toggle-preparer-table"
+                  aria-label="Przełącz Ofertę przygotował w tabeli"
+                  aria-pressed={showPrep}
+                  onClick={() =>
+                    onChangeOffer({ ...offer, pokaz_przygotowal: !showPrep })
+                  }
+                  className={`rounded-md border px-2 py-1 text-[11px] font-bold transition-colors shrink-0 ${
+                    showPrep
+                      ? 'border-[#004a99] bg-blue-50 text-[#004a99]'
+                      : 'border-slate-300 bg-white text-slate-500'
+                  }`}
+                >
+                  {showPrep ? 'TAK' : 'NIE'}
+                </button>
+                <span className="text-xs font-semibold text-slate-700 shrink-0">
+                  Ofertę przygotował:
+                </span>
+                {showPrep ? (
+                  <div className="flex min-w-[200px] flex-1 items-center gap-1.5">
+                    <input
+                      type="text"
+                      aria-label="Osoba przygotowująca ofertę"
+                      value={offer.osoba_przygotowujaca || ''}
+                      onChange={(e) =>
+                        onChangeOffer({ ...offer, osoba_przygotowujaca: e.target.value })
+                      }
+                      className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-900 focus:border-[#004a99] focus:outline-none"
+                    />
+                    {authorizers.length > 0 && onApplyPreparerToOffer && (
+                      <select
+                        aria-label="Wybierz osobę przygotowującą z bazy"
+                        value=""
+                        onChange={(e) => {
+                          const found = authorizers.find((a) => a.id === e.target.value);
+                          if (found) onApplyPreparerToOffer(found);
+                        }}
+                        className="w-28 shrink-0 rounded-md border border-slate-300 bg-white px-1.5 py-1 text-xs text-slate-700 focus:border-[#004a99] focus:outline-none"
+                      >
+                        <option value="">Z bazy...</option>
+                        {authorizers.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.imie_nazwisko}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                ) : (
+                  <span className="text-xs text-slate-500">Pominięto na końcu oferty</span>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </div>
 

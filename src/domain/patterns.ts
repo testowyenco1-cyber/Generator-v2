@@ -7,6 +7,8 @@ import { ENCO_COMPANY_SETTINGS } from './constants';
 import { createDefaultStation, createDefaultUnifiedOffer, makeId, normalizeStationItem } from './migration';
 import {
   ClosingSectionOrderKey,
+  DEFAULT_AUTHORIZER_PERSON,
+  DEFAULT_PREPARER_PERSON,
   DocumentFooterSettings,
   DocumentHeadingsConfig,
   DocumentStaticTextsConfig,
@@ -89,6 +91,7 @@ export const DEFAULT_DOCUMENT_HEADINGS: DocumentHeadingsConfig = {
   summaryHeading: 'ZESTAWIENIE OFERTOWE POZYCJI I WARTOŚCI',
   commercialTermsHeading: 'OGÓLNE WARUNKI HANDLOWE',
   authorizationHeading: 'Ofertę autoryzował',
+  preparerHeading: 'Ofertę przygotował',
 };
 
 export const DEFAULT_DOCUMENT_STATIC_TEXTS: DocumentStaticTextsConfig = {
@@ -144,10 +147,16 @@ export function createDefaultPatternOfferDefaults(
     warunki_platnosci: 'przelew 30 dni',
     waznosc_oferty: '30 dni',
     uwagi_handlowe: '',
-    osoba_zatwierdzajaca: 'Barbara Baprawska',
-    osoba_zatwierdzajaca_stanowisko: 'Specjalista ds. Ofertowania',
-    osoba_zatwierdzajaca_telefon: '(22) 543 72 31',
-    osoba_zatwierdzajaca_email: 'bbaprawska@grupaenco.pl',
+    pokaz_autoryzacje: true,
+    osoba_zatwierdzajaca: DEFAULT_AUTHORIZER_PERSON.imie_nazwisko,
+    osoba_zatwierdzajaca_stanowisko: DEFAULT_AUTHORIZER_PERSON.stanowisko,
+    osoba_zatwierdzajaca_telefon: DEFAULT_AUTHORIZER_PERSON.telefon,
+    osoba_zatwierdzajaca_email: DEFAULT_AUTHORIZER_PERSON.email,
+    pokaz_przygotowal: true,
+    osoba_przygotowujaca: DEFAULT_PREPARER_PERSON.imie_nazwisko,
+    osoba_przygotowujaca_stanowisko: DEFAULT_PREPARER_PERSON.stanowisko,
+    osoba_przygotowujaca_telefon: DEFAULT_PREPARER_PERSON.telefon,
+    osoba_przygotowujaca_email: DEFAULT_PREPARER_PERSON.email,
   };
 }
 
@@ -219,6 +228,10 @@ export function normalizeDocumentConfig(raw: any): OfferDocumentConfig {
       authorizationHeading: strOr(
         headingsRaw.authorizationHeading,
         defaults.headings.authorizationHeading
+      ),
+      preparerHeading: strOr(
+        headingsRaw.preparerHeading,
+        defaults.headings.preparerHeading || 'Ofertę przygotował'
       ),
     },
     staticTexts: {
@@ -384,6 +397,10 @@ export function normalizeStationPatternRecord(
       warunki_platnosci: strOr(od.warunki_platnosci, factory.offerDefaults.warunki_platnosci),
       waznosc_oferty: strOr(od.waznosc_oferty, factory.offerDefaults.waznosc_oferty),
       uwagi_handlowe: strOr(od.uwagi_handlowe, factory.offerDefaults.uwagi_handlowe),
+      pokaz_autoryzacje:
+        typeof od.pokaz_autoryzacje === 'boolean'
+          ? od.pokaz_autoryzacje
+          : Boolean(factory.offerDefaults.pokaz_autoryzacje ?? true),
       osoba_zatwierdzajaca: strOr(
         od.osoba_zatwierdzajaca,
         factory.offerDefaults.osoba_zatwierdzajaca
@@ -399,6 +416,26 @@ export function normalizeStationPatternRecord(
       osoba_zatwierdzajaca_email: strOr(
         od.osoba_zatwierdzajaca_email,
         factory.offerDefaults.osoba_zatwierdzajaca_email
+      ),
+      pokaz_przygotowal:
+        typeof od.pokaz_przygotowal === 'boolean'
+          ? od.pokaz_przygotowal
+          : Boolean(factory.offerDefaults.pokaz_przygotowal ?? true),
+      osoba_przygotowujaca: strOr(
+        od.osoba_przygotowujaca,
+        factory.offerDefaults.osoba_przygotowujaca || DEFAULT_PREPARER_PERSON.imie_nazwisko
+      ),
+      osoba_przygotowujaca_stanowisko: strOr(
+        od.osoba_przygotowujaca_stanowisko,
+        factory.offerDefaults.osoba_przygotowujaca_stanowisko ?? ''
+      ),
+      osoba_przygotowujaca_telefon: strOr(
+        od.osoba_przygotowujaca_telefon,
+        factory.offerDefaults.osoba_przygotowujaca_telefon || DEFAULT_PREPARER_PERSON.telefon
+      ),
+      osoba_przygotowujaca_email: strOr(
+        od.osoba_przygotowujaca_email,
+        factory.offerDefaults.osoba_przygotowujaca_email || DEFAULT_PREPARER_PERSON.email
       ),
     },
     documentConfig: normalizeDocumentConfig(raw.documentConfig),
@@ -603,13 +640,28 @@ export function buildOfferFromPattern(
     warunki_platnosci: od.warunki_platnosci || baseOffer.warunki_platnosci,
     waznosc_oferty: od.waznosc_oferty || baseOffer.waznosc_oferty,
     uwagi_handlowe: od.uwagi_handlowe ?? baseOffer.uwagi_handlowe,
+    pokaz_autoryzacje:
+      od.pokaz_autoryzacje !== undefined ? Boolean(od.pokaz_autoryzacje) : baseOffer.pokaz_autoryzacje,
     osoba_zatwierdzajaca: od.osoba_zatwierdzajaca || baseOffer.osoba_zatwierdzajaca,
     osoba_zatwierdzajaca_stanowisko:
-      od.osoba_zatwierdzajaca_stanowisko || baseOffer.osoba_zatwierdzajaca_stanowisko,
+      od.osoba_zatwierdzajaca_stanowisko !== undefined
+        ? od.osoba_zatwierdzajaca_stanowisko
+        : baseOffer.osoba_zatwierdzajaca_stanowisko,
     osoba_zatwierdzajaca_telefon:
       od.osoba_zatwierdzajaca_telefon || baseOffer.osoba_zatwierdzajaca_telefon,
     osoba_zatwierdzajaca_email:
       od.osoba_zatwierdzajaca_email || baseOffer.osoba_zatwierdzajaca_email,
+    pokaz_przygotowal:
+      od.pokaz_przygotowal !== undefined ? Boolean(od.pokaz_przygotowal) : baseOffer.pokaz_przygotowal,
+    osoba_przygotowujaca: od.osoba_przygotowujaca || baseOffer.osoba_przygotowujaca,
+    osoba_przygotowujaca_stanowisko:
+      od.osoba_przygotowujaca_stanowisko !== undefined
+        ? od.osoba_przygotowujaca_stanowisko
+        : baseOffer.osoba_przygotowujaca_stanowisko,
+    osoba_przygotowujaca_telefon:
+      od.osoba_przygotowujaca_telefon || baseOffer.osoba_przygotowujaca_telefon,
+    osoba_przygotowujaca_email:
+      od.osoba_przygotowujaca_email || baseOffer.osoba_przygotowujaca_email,
     documentConfig: JSON.parse(JSON.stringify(docCfg)),
   };
 }

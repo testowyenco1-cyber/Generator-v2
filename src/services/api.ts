@@ -20,7 +20,7 @@ import {
 } from '../domain/types';
 import { migrateLegacyOffer, normalizeStationItem } from '../domain/migration';
 import { normalizePatternsStore } from '../domain/patterns';
-import { syncDocumentWithOffer } from '../domain/documentGenerator';
+import { refreshBlockFromUpstream, syncDocumentWithOffer } from '../domain/documentGenerator';
 
 async function parseJsonResponse<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => ({}));
@@ -35,9 +35,39 @@ export async function fetchOffers(): Promise<UnifiedOffer[]> {
   const raw = await parseJsonResponse<any[]>(res);
   return (Array.isArray(raw) ? raw : []).map((item) => {
     const migrated = migrateLegacyOffer(item);
-    return migrated.documentState.blocks.length === 0
-      ? syncDocumentWithOffer(migrated).offer
-      : migrated;
+    if (migrated.documentState.blocks.length === 0) {
+      return syncDocumentWithOffer(migrated).offer;
+    }
+    let current = migrated;
+    const legacyAuthBlock = current.documentState.blocks.find(
+      (b) =>
+        b.sourceKey === 'closing:auth' &&
+        !b.isManuallyEdited &&
+        b.authorization &&
+        b.authorization.showPreparer === undefined
+    );
+    if (legacyAuthBlock) {
+      current = refreshBlockFromUpstream(current, legacyAuthBlock.id);
+    }
+    const staleBuildingListBlocks = current.documentState.blocks.filter(
+      (b) =>
+        !b.isManuallyEdited &&
+        b.sourceKey?.endsWith(':building:list') &&
+        Array.isArray(b.items) &&
+        b.items.some(
+          (it) =>
+            (it.id.startsWith('b-conduits-') &&
+              it.id !== 'b-conduits-heading' &&
+              /^0+(?:[.,]0+)?×/.test(String(it.text || '').trim())) ||
+            (it.id.startsWith('b-ral-') &&
+              it.id !== 'b-ral-heading' &&
+              /^(brak|standard)$/i.test(String(it.text || '').trim()))
+        )
+    );
+    for (const blk of staleBuildingListBlocks) {
+      current = refreshBlockFromUpstream(current, blk.id);
+    }
+    return current;
   });
 }
 

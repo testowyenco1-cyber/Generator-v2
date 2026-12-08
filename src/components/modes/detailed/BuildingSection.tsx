@@ -501,6 +501,7 @@ export default function BuildingSection({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-3 border-t border-slate-100 pt-4">
             <EditableSelect
               label="Kolor elewacji / obudowy (RAL)"
+              placeholder="Nie wybrano (ukryty w ofercie)"
               value={b.kolor_obudowa}
               onChange={(val) => updateBuilding({ kolor_obudowa: val })}
               listKey="kolory_ral"
@@ -509,6 +510,7 @@ export default function BuildingSection({
             />
             <EditableSelect
               label="Kolor ślusarki / drzwi (RAL)"
+              placeholder="Nie wybrano (ukryty w ofercie)"
               value={b.kolor_slusarka}
               onChange={(val) =>
                 updateBuilding({ kolor_slusarka: val, kolor_drzwi_kraty: val })
@@ -519,6 +521,7 @@ export default function BuildingSection({
             />
             <EditableSelect
               label="Kolor dachu (RAL)"
+              placeholder="Nie wybrano (ukryty w ofercie)"
               value={b.kolor_dach}
               onChange={(val) => updateBuilding({ kolor_dach: val })}
               listKey="kolory_ral"

@@ -22,6 +22,12 @@ import {
   WidthType,
 } from 'docx';
 import { ENCO_COMPANY_SETTINGS } from '../domain/constants';
+import {
+  ensureHeadingWithColon,
+  formatAuthEmailLine,
+  formatAuthPhoneLine,
+  resolveAuthorizationParties,
+} from '../domain/documentGenerator';
 import { DocumentBlock, UnifiedOffer } from '../domain/types';
 
 const ENCO_BLUE = '004A99';
@@ -530,14 +536,148 @@ function blockToDocxChildren(block: DocumentBlock): Array<Paragraph | Table> {
     case 'authorization': {
       const auth = block.authorization;
       if (!auth) break;
+      const { showAuthorizer, showPreparer } = resolveAuthorizationParties(auth);
+      if (!showAuthorizer && !showPreparer) break;
+
       const sigLabel = auth.signatureLabel ?? 'Podpis i pieczątka';
-      const contactLine = [auth.phone, auth.email].filter(Boolean).join(' · ');
+
+      const buildDualPartyParagraphs = (
+        headingText: string,
+        personName: string,
+        roleText: string | undefined,
+        phoneText: string | undefined,
+        emailText: string | undefined
+      ): Paragraph[] => {
+        const list: Paragraph[] = [
+          new Paragraph({
+            spacing: { before: 20, after: 20 },
+            children: [
+              new TextRun({
+                text: headingText,
+                size: 17,
+                color: SLATE_MUTED,
+                font: 'Calibri',
+              }),
+            ],
+          }),
+          new Paragraph({
+            spacing: { after: 20 },
+            children: [
+              new TextRun({
+                text: personName,
+                bold: true,
+                size: 21,
+                color: SLATE_DARK,
+                font: 'Calibri',
+              }),
+            ],
+          }),
+        ];
+        if (roleText) {
+          list.push(
+            new Paragraph({
+              spacing: { after: 20 },
+              children: [
+                new TextRun({ text: roleText, size: 17, color: SLATE_MUTED, font: 'Calibri' }),
+              ],
+            })
+          );
+        }
+        const pLine = formatAuthPhoneLine(phoneText);
+        if (pLine) {
+          list.push(
+            new Paragraph({
+              spacing: { after: 15 },
+              children: [new TextRun({ text: pLine, size: 17, color: SLATE_DARK, font: 'Calibri' })],
+            })
+          );
+        }
+        const eLine = formatAuthEmailLine(emailText);
+        if (eLine) {
+          list.push(
+            new Paragraph({
+              spacing: { after: 20 },
+              children: [new TextRun({ text: eLine, size: 17, color: SLATE_DARK, font: 'Calibri' })],
+            })
+          );
+        }
+        list.push(
+          new Paragraph({ spacing: { before: 340, after: 20 }, children: [] }),
+          new Paragraph({
+            border: {
+              top: { style: BorderStyle.DOTTED, size: 6, color: SLATE_MUTED },
+            },
+            spacing: { before: 30, after: 0 },
+            children: [
+              new TextRun({ text: sigLabel, size: 15, color: SLATE_MUTED, font: 'Calibri' }),
+            ],
+          })
+        );
+        return list;
+      };
+
+      if (showAuthorizer && showPreparer) {
+        nodes.push(
+          new Table({
+            width: { size: 100, type: WidthType.PERCENTAGE },
+            borders: {
+              top: { style: BorderStyle.DASHED, size: 6, color: BORDER_LIGHT },
+              bottom: { style: BorderStyle.DASHED, size: 6, color: BORDER_LIGHT },
+              left: { style: BorderStyle.DASHED, size: 6, color: BORDER_LIGHT },
+              right: { style: BorderStyle.DASHED, size: 6, color: BORDER_LIGHT },
+              insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+              insideVertical: { style: BorderStyle.DASHED, size: 6, color: BORDER_LIGHT },
+            },
+            rows: [
+              new TableRow({
+                cantSplit: true,
+                children: [
+                  new TableCell({
+                    width: { size: 50, type: WidthType.PERCENTAGE },
+                    shading: { type: ShadingType.CLEAR, fill: BG_LIGHT },
+                    margins: { top: 100, bottom: 90, left: 140, right: 140 },
+                    children: buildDualPartyParagraphs(
+                      ensureHeadingWithColon(auth.heading, 'Ofertę autoryzował'),
+                      auth.person,
+                      auth.role,
+                      auth.phone,
+                      auth.email
+                    ),
+                  }),
+                  new TableCell({
+                    width: { size: 50, type: WidthType.PERCENTAGE },
+                    shading: { type: ShadingType.CLEAR, fill: BG_LIGHT },
+                    margins: { top: 100, bottom: 90, left: 140, right: 140 },
+                    children: buildDualPartyParagraphs(
+                      ensureHeadingWithColon(auth.preparerHeading, 'Ofertę przygotował'),
+                      auth.preparerPerson || '',
+                      auth.preparerRole,
+                      auth.preparerPhone,
+                      auth.preparerEmail
+                    ),
+                  }),
+                ],
+              }),
+            ],
+          })
+        );
+        break;
+      }
+
+      const singleHeading = showAuthorizer
+        ? ensureHeadingWithColon(auth.heading, 'Ofertę autoryzował')
+        : ensureHeadingWithColon(auth.preparerHeading, 'Ofertę przygotował');
+      const singlePerson = showAuthorizer ? auth.person : auth.preparerPerson || '';
+      const singleRole = showAuthorizer ? auth.role : auth.preparerRole;
+      const singlePhone = formatAuthPhoneLine(showAuthorizer ? auth.phone : auth.preparerPhone);
+      const singleEmail = formatAuthEmailLine(showAuthorizer ? auth.email : auth.preparerEmail);
+
       const leftParagraphs: Paragraph[] = [
         new Paragraph({
           spacing: { before: 40, after: 20 },
           children: [
             new TextRun({
-              text: (auth.heading || 'OFERTĘ AUTORYZOWAŁ').toUpperCase(),
+              text: singleHeading.toUpperCase(),
               size: 16,
               color: SLATE_MUTED,
               font: 'Calibri',
@@ -548,7 +688,7 @@ function blockToDocxChildren(block: DocumentBlock): Array<Paragraph | Table> {
           spacing: { after: 20 },
           children: [
             new TextRun({
-              text: auth.person,
+              text: singlePerson,
               bold: true,
               size: 22,
               color: SLATE_DARK,
@@ -558,23 +698,34 @@ function blockToDocxChildren(block: DocumentBlock): Array<Paragraph | Table> {
         }),
       ];
 
-      if (auth.role) {
+      if (singleRole) {
         leftParagraphs.push(
           new Paragraph({
             spacing: { after: 20 },
             children: [
-              new TextRun({ text: auth.role, size: 18, color: SLATE_MUTED, font: 'Calibri' }),
+              new TextRun({ text: singleRole, size: 18, color: SLATE_MUTED, font: 'Calibri' }),
             ],
           })
         );
       }
 
-      if (contactLine) {
+      if (singlePhone) {
         leftParagraphs.push(
           new Paragraph({
-            spacing: { after: 60 },
+            spacing: { after: 15 },
             children: [
-              new TextRun({ text: contactLine, size: 17, color: SLATE_MUTED, font: 'Calibri' }),
+              new TextRun({ text: singlePhone, size: 17, color: SLATE_MUTED, font: 'Calibri' }),
+            ],
+          })
+        );
+      }
+
+      if (singleEmail) {
+        leftParagraphs.push(
+          new Paragraph({
+            spacing: { after: 40 },
+            children: [
+              new TextRun({ text: singleEmail, size: 17, color: SLATE_MUTED, font: 'Calibri' }),
             ],
           })
         );

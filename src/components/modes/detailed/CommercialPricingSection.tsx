@@ -20,6 +20,8 @@ interface CommercialPricingSectionProps {
   onChangeStation: (next: StationItem) => void;
   onApplyAuthorizerToOffer: (authorizer: AuthorizerRecord) => void;
   onSaveAuthorizerFromOffer: () => void;
+  onApplyPreparerToOffer: (preparer: AuthorizerRecord) => void;
+  onSavePreparerFromOffer: () => void;
   onOpenAuthorizersDatabase: () => void;
 }
 
@@ -33,8 +35,12 @@ export default function CommercialPricingSection({
   onChangeStation,
   onApplyAuthorizerToOffer,
   onSaveAuthorizerFromOffer,
+  onApplyPreparerToOffer,
+  onSavePreparerFromOffer,
   onOpenAuthorizersDatabase,
 }: CommercialPricingSectionProps) {
+  const showAuthorizer = offer.pokaz_autoryzacje !== false;
+  const showPreparer = offer.pokaz_przygotowal !== false;
   const totals = computeOfferTotals(offer.stations);
 
   return (
@@ -210,107 +216,284 @@ export default function CommercialPricingSection({
         </div>
       </section>
 
-      {/* Authorization */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
+      {/* Authorization & Preparation */}
+      <section className="@container rounded-xl border border-slate-200 bg-white p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-          <h3 className="text-sm font-bold text-slate-900">
-            Autoryzacja oferty (ENCO)
-          </h3>
-          <div className="flex flex-wrap items-center gap-2">
-            {authorizers.length > 0 && (
-              <select
-                aria-label="Wybierz osobę autoryzującą z bazy"
-                value=""
-                onChange={(e) => {
-                  const found = authorizers.find((a) => a.id === e.target.value);
-                  if (found) onApplyAuthorizerToOffer(found);
-                }}
-                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:border-[#004a99] focus:bg-white focus:outline-none max-w-[230px]"
-              >
-                <option value="">Wstaw osobę z bazy...</option>
-                {authorizers.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.imie_nazwisko}{a.stanowisko ? ` (${a.stanowisko})` : ''}
-                  </option>
-                ))}
-              </select>
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">
+              Autoryzacja i przygotowanie oferty (ENCO)
+            </h3>
+            <p className="text-xs text-slate-500">
+              Włącz lub wyłącz niezależnie osobę autoryzującą i przygotowującą ofertę na końcu dokumentu.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenAuthorizersDatabase}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+          >
+            <ShieldCheck className="h-3.5 w-3.5 text-[#004a99]" />
+            <span>Baza osób ({authorizers.length})</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 @[760px]:grid-cols-2">
+          {/* Ofertę autoryzował */}
+          <div
+            data-testid="commercial-authorizer-card"
+            className={`rounded-xl border p-4 space-y-3 transition-colors ${
+              showAuthorizer
+                ? 'border-slate-200 bg-slate-50/40'
+                : 'border-slate-200 bg-slate-100/60 opacity-80'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2.5">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-slate-900">Ofertę autoryzował</span>
+                <button
+                  type="button"
+                  data-testid="toggle-authorizer-commercial"
+                  aria-pressed={showAuthorizer}
+                  onClick={() =>
+                    onChangeOffer({ ...offer, pokaz_autoryzacje: !showAuthorizer })
+                  }
+                  className={`rounded-md border px-2 py-0.5 text-[11px] font-bold transition-colors ${
+                    showAuthorizer
+                      ? 'border-[#004a99] bg-blue-50 text-[#004a99]'
+                      : 'border-slate-300 bg-white text-slate-500'
+                  }`}
+                >
+                  {showAuthorizer ? 'TAK' : 'NIE'}
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {authorizers.length > 0 && (
+                  <select
+                    aria-label="Wybierz osobę autoryzującą z bazy"
+                    value=""
+                    onChange={(e) => {
+                      const found = authorizers.find((a) => a.id === e.target.value);
+                      if (found) onApplyAuthorizerToOffer(found);
+                    }}
+                    className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 focus:border-[#004a99] focus:outline-none max-w-[180px]"
+                  >
+                    <option value="">Wstaw z bazy...</option>
+                    {authorizers.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.imie_nazwisko}{a.stanowisko ? ` (${a.stanowisko})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <button
+                  type="button"
+                  onClick={onSaveAuthorizerFromOffer}
+                  title="Zapisz osobę autoryzującą w bazie"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                >
+                  <UserPlus className="h-3.5 w-3.5 text-[#004a99]" />
+                  <span>Zapisz</span>
+                </button>
+              </div>
+            </div>
+
+            {showAuthorizer ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="auth-osoba" className="mb-1 block text-xs font-semibold text-slate-700">
+                    Imię i nazwisko
+                  </label>
+                  <input
+                    id="auth-osoba"
+                    type="text"
+                    value={offer.osoba_zatwierdzajaca}
+                    onChange={(e) =>
+                      onChangeOffer({ ...offer, osoba_zatwierdzajaca: e.target.value })
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="auth-stan" className="mb-1 block text-xs font-semibold text-slate-700">
+                    Stanowisko (opcjonalnie)
+                  </label>
+                  <input
+                    id="auth-stan"
+                    type="text"
+                    value={offer.osoba_zatwierdzajaca_stanowisko || ''}
+                    onChange={(e) =>
+                      onChangeOffer({ ...offer, osoba_zatwierdzajaca_stanowisko: e.target.value })
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="auth-tel" className="mb-1 block text-xs font-semibold text-slate-700">
+                    Telefon służbowy
+                  </label>
+                  <input
+                    id="auth-tel"
+                    type="text"
+                    value={offer.osoba_zatwierdzajaca_telefon}
+                    onChange={(e) =>
+                      onChangeOffer({ ...offer, osoba_zatwierdzajaca_telefon: e.target.value })
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="auth-email" className="mb-1 block text-xs font-semibold text-slate-700">
+                    E-mail służbowy
+                  </label>
+                  <input
+                    id="auth-email"
+                    type="email"
+                    value={offer.osoba_zatwierdzajaca_email}
+                    onChange={(e) =>
+                      onChangeOffer({ ...offer, osoba_zatwierdzajaca_email: e.target.value })
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                  />
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500">
+                Sekcja „Ofertę autoryzował” jest wyłączona i nie pojawi się w dokumencie.
+              </p>
             )}
-            <button
-              type="button"
-              onClick={onSaveAuthorizerFromOffer}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-            >
-              <UserPlus className="h-3.5 w-3.5 text-[#004a99]" />
-              <span>Zapisz osobę w bazie</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenAuthorizersDatabase}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-            >
-              <ShieldCheck className="h-3.5 w-3.5 text-[#004a99]" />
-              <span>Baza ({authorizers.length})</span>
-            </button>
+          </div>
+
+          {/* Ofertę przygotował */}
+          <div
+            data-testid="commercial-preparer-card"
+            className={`rounded-xl border p-4 space-y-3 transition-colors ${
+              showPreparer
+                ? 'border-slate-200 bg-slate-50/40'
+                : 'border-slate-200 bg-slate-100/60 opacity-80'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2.5">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-slate-900">Ofertę przygotował</span>
+                <button
+                  type="button"
+                  data-testid="toggle-preparer-commercial"
+                  aria-pressed={showPreparer}
+                  onClick={() =>
+                    onChangeOffer({ ...offer, pokaz_przygotowal: !showPreparer })
+                  }
+                  className={`rounded-md border px-2 py-0.5 text-[11px] font-bold transition-colors ${
+                    showPreparer
+                      ? 'border-[#004a99] bg-blue-50 text-[#004a99]'
+                      : 'border-slate-300 bg-white text-slate-500'
+                  }`}
+                >
+                  {showPreparer ? 'TAK' : 'NIE'}
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {authorizers.length > 0 && (
+                  <select
+                    aria-label="Wybierz osobę przygotowującą z bazy"
+                    value=""
+                    onChange={(e) => {
+                      const found = authorizers.find((a) => a.id === e.target.value);
+                      if (found) onApplyPreparerToOffer(found);
+                    }}
+                    className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 focus:border-[#004a99] focus:outline-none max-w-[180px]"
+                  >
+                    <option value="">Wstaw z bazy...</option>
+                    {authorizers.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.imie_nazwisko}{a.stanowisko ? ` (${a.stanowisko})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <button
+                  type="button"
+                  onClick={onSavePreparerFromOffer}
+                  title="Zapisz osobę przygotowującą w bazie"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                >
+                  <UserPlus className="h-3.5 w-3.5 text-[#004a99]" />
+                  <span>Zapisz</span>
+                </button>
+              </div>
+            </div>
+
+            {showPreparer ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="prep-osoba" className="mb-1 block text-xs font-semibold text-slate-700">
+                    Imię i nazwisko
+                  </label>
+                  <input
+                    id="prep-osoba"
+                    type="text"
+                    value={offer.osoba_przygotowujaca || ''}
+                    onChange={(e) =>
+                      onChangeOffer({ ...offer, osoba_przygotowujaca: e.target.value })
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="prep-stan" className="mb-1 block text-xs font-semibold text-slate-700">
+                    Stanowisko (opcjonalnie)
+                  </label>
+                  <input
+                    id="prep-stan"
+                    type="text"
+                    value={offer.osoba_przygotowujaca_stanowisko || ''}
+                    onChange={(e) =>
+                      onChangeOffer({ ...offer, osoba_przygotowujaca_stanowisko: e.target.value })
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="prep-tel" className="mb-1 block text-xs font-semibold text-slate-700">
+                    Telefon służbowy
+                  </label>
+                  <input
+                    id="prep-tel"
+                    type="text"
+                    value={offer.osoba_przygotowujaca_telefon || ''}
+                    onChange={(e) =>
+                      onChangeOffer({ ...offer, osoba_przygotowujaca_telefon: e.target.value })
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="prep-email" className="mb-1 block text-xs font-semibold text-slate-700">
+                    E-mail służbowy
+                  </label>
+                  <input
+                    id="prep-email"
+                    type="email"
+                    value={offer.osoba_przygotowujaca_email || ''}
+                    onChange={(e) =>
+                      onChangeOffer({ ...offer, osoba_przygotowujaca_email: e.target.value })
+                    }
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                  />
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500">
+                Sekcja „Ofertę przygotował” jest wyłączona i nie pojawi się w dokumencie.
+              </p>
+            )}
           </div>
         </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-4">
-          <div>
-            <label htmlFor="auth-osoba" className="mb-1 block text-xs font-semibold text-slate-700">
-              Osoba zatwierdzająca
-            </label>
-            <input
-              id="auth-osoba"
-              type="text"
-              value={offer.osoba_zatwierdzajaca}
-              onChange={(e) =>
-                onChangeOffer({ ...offer, osoba_zatwierdzajaca: e.target.value })
-              }
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label htmlFor="auth-stan" className="mb-1 block text-xs font-semibold text-slate-700">
-              Stanowisko
-            </label>
-            <input
-              id="auth-stan"
-              type="text"
-              value={offer.osoba_zatwierdzajaca_stanowisko || ''}
-              onChange={(e) =>
-                onChangeOffer({ ...offer, osoba_zatwierdzajaca_stanowisko: e.target.value })
-              }
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label htmlFor="auth-tel" className="mb-1 block text-xs font-semibold text-slate-700">
-              Telefon służbowy
-            </label>
-            <input
-              id="auth-tel"
-              type="text"
-              value={offer.osoba_zatwierdzajaca_telefon}
-              onChange={(e) =>
-                onChangeOffer({ ...offer, osoba_zatwierdzajaca_telefon: e.target.value })
-              }
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm tabular-nums"
-            />
-          </div>
-          <div>
-            <label htmlFor="auth-email" className="mb-1 block text-xs font-semibold text-slate-700">
-              E-mail służbowy
-            </label>
-            <input
-              id="auth-email"
-              type="email"
-              value={offer.osoba_zatwierdzajaca_email}
-              onChange={(e) =>
-                onChangeOffer({ ...offer, osoba_zatwierdzajaca_email: e.target.value })
-              }
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-        </div>
+
+        {!showAuthorizer && !showPreparer && (
+          <p className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-800">
+            Obie opcje podpisu są wyłączone — blok autoryzacji i podpisów zostanie całkowicie pominięty na końcu dokumentu oraz w eksporcie PDF/DOCX.
+          </p>
+        )}
       </section>
     </div>
   );

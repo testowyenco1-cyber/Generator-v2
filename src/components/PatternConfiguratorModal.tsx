@@ -740,79 +740,199 @@ export default function PatternConfiguratorModal({
                       </div>
                     </div>
 
-                    <div className="border-t border-slate-100 pt-4 space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-800">
-                          Domyślna osoba autoryzująca
-                        </span>
-                        {authorizers.length > 0 && (
-                          <select
-                            aria-label="Wstaw domyślną osobę autoryzującą z bazy"
-                            value=""
-                            onChange={(e) => {
-                              const found = authorizers.find((a) => a.id === e.target.value);
-                              if (!found) return;
+                    <div className="border-t border-slate-100 pt-4 space-y-4">
+                      {/* Domyślna osoba autoryzująca */}
+                      <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3.5 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-slate-800">
+                              Domyślne „Ofertę autoryzował”
+                            </span>
+                            <button
+                              type="button"
+                              aria-label="Domyślnie pokazuj Ofertę autoryzował"
+                              aria-pressed={od.pokaz_autoryzacje !== false}
+                              onClick={() =>
+                                updateOfferDefaults({
+                                  pokaz_autoryzacje: od.pokaz_autoryzacje === false,
+                                })
+                              }
+                              className={`rounded border px-2 py-0.5 text-[11px] font-bold ${
+                                od.pokaz_autoryzacje !== false
+                                  ? 'border-[#004a99] bg-blue-50 text-[#004a99]'
+                                  : 'border-slate-300 bg-white text-slate-500'
+                              }`}
+                            >
+                              {od.pokaz_autoryzacje !== false ? 'TAK' : 'NIE'}
+                            </button>
+                          </div>
+                          {authorizers.length > 0 && (
+                            <select
+                              aria-label="Wstaw domyślną osobę autoryzującą z bazy"
+                              value=""
+                              onChange={(e) => {
+                                const found = authorizers.find((a) => a.id === e.target.value);
+                                if (!found) return;
+                                updateOfferDefaults({
+                                  pokaz_autoryzacje: true,
+                                  osoba_zatwierdzajaca: found.imie_nazwisko,
+                                  osoba_zatwierdzajaca_stanowisko: found.stanowisko || '',
+                                  osoba_zatwierdzajaca_telefon: found.telefon || '',
+                                  osoba_zatwierdzajaca_email: found.email || '',
+                                });
+                              }}
+                              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700"
+                            >
+                              <option value="">Wstaw z bazy osób...</option>
+                              {authorizers.map((a) => (
+                                <option key={a.id} value={a.id}>
+                                  {a.imie_nazwisko}{a.stanowisko ? ` (${a.stanowisko})` : ''}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                          <input
+                            type="text"
+                            aria-label="Imię i nazwisko osoby autoryzującej"
+                            value={od.osoba_zatwierdzajaca}
+                            placeholder="Imię i nazwisko"
+                            onChange={(e) =>
+                              updateOfferDefaults({ osoba_zatwierdzajaca: e.target.value })
+                            }
+                            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[#004a99] focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            aria-label="Stanowisko osoby autoryzującej"
+                            value={od.osoba_zatwierdzajaca_stanowisko}
+                            placeholder="Stanowisko"
+                            onChange={(e) =>
                               updateOfferDefaults({
-                                osoba_zatwierdzajaca: found.imie_nazwisko,
-                                osoba_zatwierdzajaca_stanowisko: found.stanowisko || '',
-                                osoba_zatwierdzajaca_telefon: found.telefon || '',
-                                osoba_zatwierdzajaca_email: found.email || '',
-                              });
-                            }}
-                            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700"
-                          >
-                            <option value="">Wstaw z bazy osób autoryzujących...</option>
-                            {authorizers.map((a) => (
-                              <option key={a.id} value={a.id}>
-                                {a.imie_nazwisko} ({a.stanowisko})
-                              </option>
-                            ))}
-                          </select>
-                        )}
+                                osoba_zatwierdzajaca_stanowisko: e.target.value,
+                              })
+                            }
+                            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[#004a99] focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            aria-label="Telefon osoby autoryzującej"
+                            value={od.osoba_zatwierdzajaca_telefon}
+                            placeholder="Telefon"
+                            onChange={(e) =>
+                              updateOfferDefaults({ osoba_zatwierdzajaca_telefon: e.target.value })
+                            }
+                            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 focus:border-[#004a99] focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            aria-label="Email osoby autoryzującej"
+                            value={od.osoba_zatwierdzajaca_email}
+                            placeholder="E-mail"
+                            onChange={(e) =>
+                              updateOfferDefaults({ osoba_zatwierdzajaca_email: e.target.value })
+                            }
+                            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[#004a99] focus:outline-none"
+                          />
+                        </div>
                       </div>
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                        <input
-                          type="text"
-                          aria-label="Imię i nazwisko osoby autoryzującej"
-                          value={od.osoba_zatwierdzajaca}
-                          placeholder="Imię i nazwisko"
-                          onChange={(e) =>
-                            updateOfferDefaults({ osoba_zatwierdzajaca: e.target.value })
-                          }
-                          className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-[#004a99] focus:outline-none"
-                        />
-                        <input
-                          type="text"
-                          aria-label="Stanowisko osoby autoryzującej"
-                          value={od.osoba_zatwierdzajaca_stanowisko}
-                          placeholder="Stanowisko"
-                          onChange={(e) =>
-                            updateOfferDefaults({
-                              osoba_zatwierdzajaca_stanowisko: e.target.value,
-                            })
-                          }
-                          className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-[#004a99] focus:outline-none"
-                        />
-                        <input
-                          type="text"
-                          aria-label="Telefon osoby autoryzującej"
-                          value={od.osoba_zatwierdzajaca_telefon}
-                          placeholder="Telefon"
-                          onChange={(e) =>
-                            updateOfferDefaults({ osoba_zatwierdzajaca_telefon: e.target.value })
-                          }
-                          className="rounded-lg border border-slate-300 px-3 py-1.5 font-mono text-xs text-slate-900 focus:border-[#004a99] focus:outline-none"
-                        />
-                        <input
-                          type="text"
-                          aria-label="Email osoby autoryzującej"
-                          value={od.osoba_zatwierdzajaca_email}
-                          placeholder="E-mail"
-                          onChange={(e) =>
-                            updateOfferDefaults({ osoba_zatwierdzajaca_email: e.target.value })
-                          }
-                          className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-900 focus:border-[#004a99] focus:outline-none"
-                        />
+
+                      {/* Domyślna osoba przygotowująca */}
+                      <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3.5 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-slate-800">
+                              Domyślne „Ofertę przygotował”
+                            </span>
+                            <button
+                              type="button"
+                              aria-label="Domyślnie pokazuj Ofertę przygotował"
+                              aria-pressed={od.pokaz_przygotowal !== false}
+                              onClick={() =>
+                                updateOfferDefaults({
+                                  pokaz_przygotowal: od.pokaz_przygotowal === false,
+                                })
+                              }
+                              className={`rounded border px-2 py-0.5 text-[11px] font-bold ${
+                                od.pokaz_przygotowal !== false
+                                  ? 'border-[#004a99] bg-blue-50 text-[#004a99]'
+                                  : 'border-slate-300 bg-white text-slate-500'
+                              }`}
+                            >
+                              {od.pokaz_przygotowal !== false ? 'TAK' : 'NIE'}
+                            </button>
+                          </div>
+                          {authorizers.length > 0 && (
+                            <select
+                              aria-label="Wstaw domyślną osobę przygotowującą z bazy"
+                              value=""
+                              onChange={(e) => {
+                                const found = authorizers.find((a) => a.id === e.target.value);
+                                if (!found) return;
+                                updateOfferDefaults({
+                                  pokaz_przygotowal: true,
+                                  osoba_przygotowujaca: found.imie_nazwisko,
+                                  osoba_przygotowujaca_stanowisko: found.stanowisko || '',
+                                  osoba_przygotowujaca_telefon: found.telefon || '',
+                                  osoba_przygotowujaca_email: found.email || '',
+                                });
+                              }}
+                              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700"
+                            >
+                              <option value="">Wstaw z bazy osób...</option>
+                              {authorizers.map((a) => (
+                                <option key={a.id} value={a.id}>
+                                  {a.imie_nazwisko}{a.stanowisko ? ` (${a.stanowisko})` : ''}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                          <input
+                            type="text"
+                            aria-label="Imię i nazwisko osoby przygotowującej"
+                            value={od.osoba_przygotowujaca || ''}
+                            placeholder="Imię i nazwisko"
+                            onChange={(e) =>
+                              updateOfferDefaults({ osoba_przygotowujaca: e.target.value })
+                            }
+                            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[#004a99] focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            aria-label="Stanowisko osoby przygotowującej"
+                            value={od.osoba_przygotowujaca_stanowisko || ''}
+                            placeholder="Stanowisko (opcjonalnie)"
+                            onChange={(e) =>
+                              updateOfferDefaults({
+                                osoba_przygotowujaca_stanowisko: e.target.value,
+                              })
+                            }
+                            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[#004a99] focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            aria-label="Telefon osoby przygotowującej"
+                            value={od.osoba_przygotowujaca_telefon || ''}
+                            placeholder="Telefon"
+                            onChange={(e) =>
+                              updateOfferDefaults({ osoba_przygotowujaca_telefon: e.target.value })
+                            }
+                            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-mono text-xs text-slate-900 focus:border-[#004a99] focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            aria-label="Email osoby przygotowującej"
+                            value={od.osoba_przygotowujaca_email || ''}
+                            placeholder="E-mail"
+                            onChange={(e) =>
+                              updateOfferDefaults({ osoba_przygotowujaca_email: e.target.value })
+                            }
+                            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-[#004a99] focus:outline-none"
+                          />
+                        </div>
                       </div>
                     </div>
                   </section>
@@ -1363,13 +1483,38 @@ export default function PatternConfiguratorModal({
                           {CLOSING_SECTION_LABELS[cKey]}
                         </div>
                         <div className="min-w-[220px] flex-1">
-                          <input
-                            type="text"
-                            aria-label={`Nagłówek sekcji ${CLOSING_SECTION_LABELS[cKey]}`}
-                            value={h[headingProp]}
-                            onChange={(e) => updateHeadings({ [headingProp]: e.target.value })}
-                            className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-[#004a99] focus:outline-none"
-                          />
+                          {cKey === 'authorization' ? (
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                              <input
+                                type="text"
+                                aria-label="Nagłówek Ofertę autoryzował"
+                                value={h.authorizationHeading}
+                                onChange={(e) =>
+                                  updateHeadings({ authorizationHeading: e.target.value })
+                                }
+                                placeholder="Ofertę autoryzował"
+                                className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-[#004a99] focus:outline-none"
+                              />
+                              <input
+                                type="text"
+                                aria-label="Nagłówek Ofertę przygotował"
+                                value={h.preparerHeading ?? 'Ofertę przygotował'}
+                                onChange={(e) =>
+                                  updateHeadings({ preparerHeading: e.target.value })
+                                }
+                                placeholder="Ofertę przygotował"
+                                className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-[#004a99] focus:outline-none"
+                              />
+                            </div>
+                          ) : (
+                            <input
+                              type="text"
+                              aria-label={`Nagłówek sekcji ${CLOSING_SECTION_LABELS[cKey]}`}
+                              value={h[headingProp] || ''}
+                              onChange={(e) => updateHeadings({ [headingProp]: e.target.value })}
+                              className="w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-[#004a99] focus:outline-none"
+                            />
+                          )}
                         </div>
                         <div className="flex shrink-0 items-center gap-1">
                           <button

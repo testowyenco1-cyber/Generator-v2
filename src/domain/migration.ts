@@ -6,10 +6,12 @@
 import {
   AuxiliaryPowerSpec,
   BuildingSpec,
+  DEFAULT_AUTHORIZER_PERSON,
   DEFAULT_AUXILIARY_POWER_DESCRIPTION,
   DEFAULT_LV_POLES,
   DEFAULT_MV_EXTRA,
   DEFAULT_MV_POLES,
+  DEFAULT_PREPARER_PERSON,
   StationItem,
   StationTemplateType,
   UnifiedOffer,
@@ -83,10 +85,20 @@ function normalizeBuilding(raw: any, offerType: string, index = 0): BuildingSpec
     przepusty_uziemienie: String(b.przepusty_uziemienie ?? '3'),
     przepusty_uziemienie_typ: b.przepusty_uziemienie_typ || 'HEA',
     powloka_antygraffiti: Boolean(b.powloka_antygraffiti ?? defaultTyp !== 'komponenty'),
-    kolor_obudowa: b.kolor_obudowa || 'RAL 1013',
-    kolor_slusarka: b.kolor_slusarka || 'RAL 8014',
-    kolor_dach: b.kolor_dach || 'RAL 8014',
-    kolor_drzwi_kraty: b.kolor_drzwi_kraty || 'RAL 8014',
+    kolor_obudowa: typeof b.kolor_obudowa === 'string' ? b.kolor_obudowa : 'RAL 1013',
+    kolor_slusarka: typeof b.kolor_slusarka === 'string' ? b.kolor_slusarka : 'RAL 8014',
+    kolor_dach:
+      typeof b.kolor_dach === 'string'
+        ? b.kolor_dach
+        : typeof b.kolor_slusarka === 'string'
+          ? b.kolor_slusarka
+          : 'RAL 8014',
+    kolor_drzwi_kraty:
+      typeof b.kolor_drzwi_kraty === 'string'
+        ? b.kolor_drzwi_kraty
+        : typeof b.kolor_slusarka === 'string'
+          ? b.kolor_slusarka
+          : 'RAL 8014',
     drzwi_typ_ilosc: splitDoorAndVentilationLines(b.drzwi_typ_ilosc ?? '').join('\n'),
     drzwi_rozmiary: b.drzwi_rozmiary || 'standardowe',
     drzwi_ei: b.drzwi_ei || 'EI 120 / standard',
@@ -392,10 +404,29 @@ export function migrateLegacyOffer(raw: any): UnifiedOffer {
     warunki_platnosci: String(raw?.warunki_platnosci || 'przelew 30 dni'),
     waznosc_oferty: String(raw?.waznosc_oferty || '30 dni'),
     uwagi_handlowe: raw?.uwagi_handlowe || '',
-    osoba_zatwierdzajaca: String(raw?.osoba_zatwierdzajaca || 'Barbara Baprawska'),
-    osoba_zatwierdzajaca_stanowisko: raw?.osoba_zatwierdzajaca_stanowisko || 'Specjalista ds. Ofertowania',
-    osoba_zatwierdzajaca_telefon: String(raw?.osoba_zatwierdzajaca_telefon || '(22) 543 72 31'),
-    osoba_zatwierdzajaca_email: String(raw?.osoba_zatwierdzajaca_email || 'bbaprawska@grupaenco.pl'),
+    pokaz_autoryzacje: raw?.pokaz_autoryzacje !== undefined ? Boolean(raw.pokaz_autoryzacje) : true,
+    osoba_zatwierdzajaca: String(raw?.osoba_zatwierdzajaca || DEFAULT_AUTHORIZER_PERSON.imie_nazwisko),
+    osoba_zatwierdzajaca_stanowisko:
+      raw?.osoba_zatwierdzajaca_stanowisko !== undefined
+        ? String(raw.osoba_zatwierdzajaca_stanowisko)
+        : DEFAULT_AUTHORIZER_PERSON.stanowisko,
+    osoba_zatwierdzajaca_telefon: String(
+      raw?.osoba_zatwierdzajaca_telefon || DEFAULT_AUTHORIZER_PERSON.telefon
+    ),
+    osoba_zatwierdzajaca_email: String(
+      raw?.osoba_zatwierdzajaca_email || DEFAULT_AUTHORIZER_PERSON.email
+    ),
+    pokaz_przygotowal: raw?.pokaz_przygotowal !== undefined ? Boolean(raw.pokaz_przygotowal) : true,
+    osoba_przygotowujaca: String(raw?.osoba_przygotowujaca || DEFAULT_PREPARER_PERSON.imie_nazwisko),
+    osoba_przygotowujaca_stanowisko: String(
+      raw?.osoba_przygotowujaca_stanowisko ?? DEFAULT_PREPARER_PERSON.stanowisko
+    ),
+    osoba_przygotowujaca_telefon: String(
+      raw?.osoba_przygotowujaca_telefon || DEFAULT_PREPARER_PERSON.telefon
+    ),
+    osoba_przygotowujaca_email: String(
+      raw?.osoba_przygotowujaca_email || DEFAULT_PREPARER_PERSON.email
+    ),
     stations,
     documentState: raw?.documentState?.blocks
       ? { blocks: raw.documentState.blocks }
@@ -707,10 +738,16 @@ export function createDefaultUnifiedOffer(
     warunki_platnosci: 'przelew 30 dni',
     waznosc_oferty: '30 dni',
     uwagi_handlowe: '',
-    osoba_zatwierdzajaca: 'Barbara Baprawska',
-    osoba_zatwierdzajaca_stanowisko: 'Specjalista ds. Ofertowania',
-    osoba_zatwierdzajaca_telefon: '(22) 543 72 31',
-    osoba_zatwierdzajaca_email: 'bbaprawska@grupaenco.pl',
+    pokaz_autoryzacje: true,
+    osoba_zatwierdzajaca: DEFAULT_AUTHORIZER_PERSON.imie_nazwisko,
+    osoba_zatwierdzajaca_stanowisko: DEFAULT_AUTHORIZER_PERSON.stanowisko,
+    osoba_zatwierdzajaca_telefon: DEFAULT_AUTHORIZER_PERSON.telefon,
+    osoba_zatwierdzajaca_email: DEFAULT_AUTHORIZER_PERSON.email,
+    pokaz_przygotowal: true,
+    osoba_przygotowujaca: DEFAULT_PREPARER_PERSON.imie_nazwisko,
+    osoba_przygotowujaca_stanowisko: DEFAULT_PREPARER_PERSON.stanowisko,
+    osoba_przygotowujaca_telefon: DEFAULT_PREPARER_PERSON.telefon,
+    osoba_przygotowujaca_email: DEFAULT_PREPARER_PERSON.email,
     stations: [firstStation],
     documentState: { blocks: [] },
   };

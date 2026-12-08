@@ -14,10 +14,19 @@ import {
   splitDoorAndVentilationLines,
 } from './migration';
 import {
+  ensureHeadingWithColon,
+  formatAuthEmailLine,
+  formatAuthPhoneLine,
   generateDocumentBlocksFromOffer,
-  syncDocumentWithOffer,
+  hasPositiveConduitCount,
+  isColorSelected,
   refreshBlockFromUpstream,
+  resolveAuthorizationParties,
+  syncDocumentWithOffer,
 } from './documentGenerator';
+import { DEFAULT_AUTHORIZER_PERSON, DEFAULT_PREPARER_PERSON } from './types';
+import { buildDocxDocument } from '../exporters/docxExporter';
+import { buildOfferPdf } from '../exporters/pdfExporter';
 import { validateOfferForExport } from './validation';
 import {
   applyLvOutgoingVariant,
@@ -1412,5 +1421,145 @@ test('syncMvLinearPoleCount and syncMvTransformerPoleCount keep sn.pola and tota
   assert.equal(measurement?.wyposazenie, 'pomiar');
 });
 
+test('authorization and preparer defaults, independent visibility toggles, helper formatting, and PDF/DOCX export', async () => {
+  // 1. Helpers prevent duplicate tel./e-mail:/colon prefixes
+  assert.equal(formatAuthPhoneLine('tel. (22) 543 72 31; kom. 602 511 977'), 'tel. (22) 543 72 31; kom. 602 511 977');
+  assert.equal(formatAuthPhoneLine('512 346 797'), 'tel. 512 346 797');
+  assert.equal(formatAuthPhoneLine(''), '');
+  assert.equal(formatAuthEmailLine('e-mail: dh@grupaenco.pl'), 'e-mail: dh@grupaenco.pl');
+  assert.equal(formatAuthEmailLine('dh@grupaenco.pl'), 'e-mail: dh@grupaenco.pl');
+  assert.equal(formatAuthEmailLine('  '), '');
+  assert.equal(ensureHeadingWithColon('Ofertę przygotował:', 'Fallback'), 'Ofertę przygotował:');
+  assert.equal(ensureHeadingWithColon('Ofertę przygotował', 'Fallback'), 'Ofertę przygotował:');
 
+  // 2. Default new offer has both Authorizer (Barbara Baprawska) and Preparer (Aleksander Loghmari) enabled
+  const offer = createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 970/12/26');
+  assert.equal(offer.pokaz_autoryzacje, true);
+  assert.equal(offer.osoba_zatwierdzajaca, DEFAULT_AUTHORIZER_PERSON.imie_nazwisko);
+  assert.equal(offer.osoba_zatwierdzajaca_email, DEFAULT_AUTHORIZER_PERSON.email);
+  assert.equal(offer.pokaz_przygotowal, true);
+  assert.equal(offer.osoba_przygotowujaca, DEFAULT_PREPARER_PERSON.imie_nazwisko);
+  assert.equal(offer.osoba_przygotowujaca_telefon, DEFAULT_PREPARER_PERSON.telefon);
+  assert.equal(offer.osoba_przygotowujaca_email, DEFAULT_PREPARER_PERSON.email);
 
+  const bothBlocks = generateDocumentBlocksFromOffer(offer);
+  const bothAuth = bothBlocks.find((b) => b.sourceKey === 'closing:auth');
+  assert.ok(bothAuth?.authorization);
+  assert.deepEqual(resolveAuthorizationParties(bothAuth.authorization), {
+    showAuthorizer: true,
+    showPreparer: true,
+  });
+  assert.equal(bothAuth.authorization.person, 'Barbara Baprawska');
+  assert.equal(bothAuth.authorization.preparerPerson, 'Aleksander Loghmari');
+  assert.equal(bothAuth.authorization.preparerPhone, 'tel. (22) 543 72 25; kom. 512 346 797');
+  assert.equal(bothAuth.authorization.preparerEmail, 'dh@grupaenco.pl');
+
+  // 3. Disable Authorizer -> keep only Preparer
+  offer.pokaz_autoryzacje = false;
+  offer.pokaz_przygotowal = true;
+  const prepOnlyBlocks = generateDocumentBlocksFromOffer(offer);
+  const prepOnlyAuth = prepOnlyBlocks.find((b) => b.sourceKey === 'closing:auth');
+  assert.ok(prepOnlyAuth?.authorization);
+  assert.deepEqual(resolveAuthorizationParties(prepOnlyAuth.authorization), {
+    showAuthorizer: false,
+    showPreparer: true,
+  });
+
+  // 4. Enable Authorizer, disable Preparer -> keep only Authorizer
+  offer.pokaz_autoryzacje = true;
+  offer.pokaz_przygotowal = false;
+  const authOnlyBlocks = generateDocumentBlocksFromOffer(offer);
+  const authOnlyAuth = authOnlyBlocks.find((b) => b.sourceKey === 'closing:auth');
+  assert.ok(authOnlyAuth?.authorization);
+  assert.deepEqual(resolveAuthorizationParties(authOnlyAuth.authorization), {
+    showAuthorizer: true,
+    showPreparer: false,
+  });
+
+  // 5. Disable both -> closing:auth omitted completely from blocks, DOCX & PDF succeed cleanly
+  offer.pokaz_autoryzacje = false;
+  offer.pokaz_przygotowal = false;
+  const noneBlocks = generateDocumentBlocksFromOffer(offer);
+  assert.equal(noneBlocks.some((b) => b.kind === 'authorization'), false);
+
+  const syncedNone = syncDocumentWithOffer({
+    ...offer,
+    documentState: { blocks: bothBlocks },
+  }).offer;
+  assert.equal(
+    syncedNone.documentState.blocks.some((b) => b.kind === 'authorization'),
+    false
+  );
+
+  // DOCX & PDF compile cleanly in both states (both active & both disabled)
+  assert.ok(buildDocxDocument(syncedNone));
+  const pdfNone = await buildOfferPdf(syncedNone);
+  assert.ok(pdfNone.pageCount >= 1);
+
+  offer.pokaz_autoryzacje = true;
+  offer.pokaz_przygotowal = true;
+  const syncedBoth = syncDocumentWithOffer(offer).offer;
+  assert.ok(buildDocxDocument(syncedBoth));
+  const pdfBoth = await buildOfferPdf(syncedBoth);
+  assert.ok(pdfBoth.pageCount >= 1);
+});
+
+test('unselected RAL colors and zero-count conduits automatically hide from building list and persist on migration', () => {
+  assert.equal(hasPositiveConduitCount('0'), false);
+  assert.equal(hasPositiveConduitCount('0 szt.'), false);
+  assert.equal(hasPositiveConduitCount(''), false);
+  assert.equal(hasPositiveConduitCount('brak'), false);
+  assert.equal(hasPositiveConduitCount('12'), true);
+  assert.equal(hasPositiveConduitCount('2 szt.'), true);
+
+  assert.equal(isColorSelected(''), false);
+  assert.equal(isColorSelected('   '), false);
+  assert.equal(isColorSelected('brak'), false);
+  assert.equal(isColorSelected('Brak koloru'), false);
+  assert.equal(isColorSelected('RAL 7035 (szary)'), true);
+
+  // 1. Partial hiding: only SN conduit > 0 and only Obudowa color selected
+  const offer = createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 910/12/26');
+  offer.stations[0].budynek.przepusty_nn = '0';
+  offer.stations[0].budynek.przepusty_sn = '4';
+  offer.stations[0].budynek.przepusty_uziemienie = '';
+  offer.stations[0].budynek.kolor_obudowa = 'RAL 7035 (szary)';
+  offer.stations[0].budynek.kolor_slusarka = '';
+  offer.stations[0].budynek.kolor_dach = 'brak';
+
+  const partialBlocks = generateDocumentBlocksFromOffer(offer);
+  const partialList = partialBlocks.find((b) => b.sourceKey?.endsWith(':building:list'));
+  assert.ok(partialList?.items);
+  const partialIds = partialList.items.map((it) => it.id);
+  assert.equal(partialIds.includes('b-conduits-heading'), true);
+  assert.equal(partialIds.includes('b-conduits-nn'), false);
+  assert.equal(partialIds.includes('b-conduits-sn'), true);
+  assert.equal(partialIds.includes('b-conduits-earth'), false);
+
+  assert.equal(partialIds.includes('b-ral-heading'), true);
+  assert.equal(partialIds.includes('b-ral-obudowa'), true);
+  assert.equal(partialIds.includes('b-ral-stolarka'), false);
+  assert.equal(partialIds.includes('b-ral-dach'), false);
+
+  // 2. Migration preserves explicit empty strings for colors and '0' for conduits
+  const migrated = migrateLegacyOffer(JSON.parse(JSON.stringify(offer)));
+  assert.equal(migrated.stations[0].budynek.przepusty_nn, '0');
+  assert.equal(migrated.stations[0].budynek.kolor_slusarka, '');
+  assert.equal(migrated.stations[0].budynek.kolor_dach, 'brak');
+
+  // 3. Full hiding: all conduits = 0/empty and all colors unselected/brak -> parent headings also hide
+  offer.stations[0].budynek.przepusty_sn = '0';
+  offer.stations[0].budynek.kolor_obudowa = '';
+  const hiddenBlocks = generateDocumentBlocksFromOffer(offer);
+  const hiddenList = hiddenBlocks.find((b) => b.sourceKey?.endsWith(':building:list'));
+  assert.ok(hiddenList?.items);
+  const hiddenIds = hiddenList.items.map((it) => it.id);
+  assert.equal(hiddenIds.includes('b-conduits-heading'), false);
+  assert.equal(hiddenIds.includes('b-conduits-nn'), false);
+  assert.equal(hiddenIds.includes('b-conduits-sn'), false);
+  assert.equal(hiddenIds.includes('b-conduits-earth'), false);
+  assert.equal(hiddenIds.includes('b-ral-heading'), false);
+  assert.equal(hiddenIds.includes('b-ral-obudowa'), false);
+  assert.equal(hiddenIds.includes('b-ral-stolarka'), false);
+  assert.equal(hiddenIds.includes('b-ral-dach'), false);
+});

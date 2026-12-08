@@ -19,6 +19,7 @@ interface GeneralClientSectionProps {
   onSaveClientFromOffer: () => void;
   onOpenClientsDatabase: () => void;
   onApplyAuthorizerToOffer: (authorizer: AuthorizerRecord) => void;
+  onApplyPreparerToOffer: (preparer: AuthorizerRecord) => void;
   onOpenAuthorizersDatabase: () => void;
   onAiEnhance?: (text: string, context: string, apply: (val: string) => void) => void;
 }
@@ -34,9 +35,12 @@ export default function GeneralClientSection({
   onSaveClientFromOffer,
   onOpenClientsDatabase,
   onApplyAuthorizerToOffer,
+  onApplyPreparerToOffer,
   onOpenAuthorizersDatabase,
   onAiEnhance,
 }: GeneralClientSectionProps) {
+  const showAuthorizer = offer.pokaz_autoryzacje !== false;
+  const showPreparer = offer.pokaz_przygotowal !== false;
   return (
     <div className="space-y-6">
       {/* Offer identification */}
@@ -162,54 +166,127 @@ export default function GeneralClientSection({
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
-            <div className="min-w-0">
-              <div className="text-xs font-semibold text-slate-700">
-                Osoba autoryzująca ofertę (ENCO)
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-bold text-slate-800">
+                Osoby na końcu oferty (ENCO)
               </div>
-              <div className="truncate text-xs text-slate-500">
-                {offer.osoba_zatwierdzajaca || 'Nie wybrano'}
-                {offer.osoba_zatwierdzajaca_stanowisko
-                  ? ` · ${offer.osoba_zatwierdzajaca_stanowisko}`
-                  : ''}
-                {offer.osoba_zatwierdzajaca_email
-                  ? ` · ${offer.osoba_zatwierdzajaca_email}`
-                  : ''}
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {authorizers.length > 0 && (
-                <select
-                  aria-label="Wybierz osobę autoryzującą w danych ogólnych"
-                  value={
-                    authorizers.find(
-                      (a) =>
-                        a.imie_nazwisko.trim().toLowerCase() ===
-                        (offer.osoba_zatwierdzajaca || '').trim().toLowerCase()
-                    )?.id || ''
-                  }
-                  onChange={(e) => {
-                    const found = authorizers.find((a) => a.id === e.target.value);
-                    if (found) onApplyAuthorizerToOffer(found);
-                  }}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-[#004a99] focus:outline-none max-w-[230px]"
-                >
-                  <option value="">Wybierz z bazy osób...</option>
-                  {authorizers.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.imie_nazwisko}
-                    </option>
-                  ))}
-                </select>
-              )}
               <button
                 type="button"
                 onClick={onOpenAuthorizersDatabase}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
                 <ShieldCheck className="h-3.5 w-3.5 text-[#004a99]" />
                 <span>Baza osób ({authorizers.length})</span>
               </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              {/* Authorizer compact */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-slate-800">Ofertę autoryzował</span>
+                    <button
+                      type="button"
+                      aria-label="Przełącz Ofertę autoryzował"
+                      aria-pressed={showAuthorizer}
+                      onClick={() =>
+                        onChangeOffer({ ...offer, pokaz_autoryzacje: !showAuthorizer })
+                      }
+                      className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${
+                        showAuthorizer
+                          ? 'border-[#004a99] bg-blue-50 text-[#004a99]'
+                          : 'border-slate-300 bg-slate-100 text-slate-500'
+                      }`}
+                    >
+                      {showAuthorizer ? 'TAK' : 'NIE'}
+                    </button>
+                  </div>
+                  <div className="truncate text-[11px] text-slate-500 mt-0.5">
+                    {showAuthorizer
+                      ? offer.osoba_zatwierdzajaca || 'Nie wybrano'
+                      : 'Wyłączono w tej ofercie'}
+                  </div>
+                </div>
+                {showAuthorizer && authorizers.length > 0 && (
+                  <select
+                    aria-label="Wybierz osobę autoryzującą w danych ogólnych"
+                    value={
+                      authorizers.find(
+                        (a) =>
+                          a.imie_nazwisko.trim().toLowerCase() ===
+                          (offer.osoba_zatwierdzajaca || '').trim().toLowerCase()
+                      )?.id || ''
+                    }
+                    onChange={(e) => {
+                      const found = authorizers.find((a) => a.id === e.target.value);
+                      if (found) onApplyAuthorizerToOffer(found);
+                    }}
+                    className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-800 focus:border-[#004a99] focus:outline-none max-w-[180px]"
+                  >
+                    <option value="">Wybierz z bazy...</option>
+                    {authorizers.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.imie_nazwisko}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {/* Preparer compact */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-slate-800">Ofertę przygotował</span>
+                    <button
+                      type="button"
+                      aria-label="Przełącz Ofertę przygotował"
+                      aria-pressed={showPreparer}
+                      onClick={() =>
+                        onChangeOffer({ ...offer, pokaz_przygotowal: !showPreparer })
+                      }
+                      className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${
+                        showPreparer
+                          ? 'border-[#004a99] bg-blue-50 text-[#004a99]'
+                          : 'border-slate-300 bg-slate-100 text-slate-500'
+                      }`}
+                    >
+                      {showPreparer ? 'TAK' : 'NIE'}
+                    </button>
+                  </div>
+                  <div className="truncate text-[11px] text-slate-500 mt-0.5">
+                    {showPreparer
+                      ? offer.osoba_przygotowujaca || 'Nie wybrano'
+                      : 'Wyłączono w tej ofercie'}
+                  </div>
+                </div>
+                {showPreparer && authorizers.length > 0 && (
+                  <select
+                    aria-label="Wybierz osobę przygotowującą w danych ogólnych"
+                    value={
+                      authorizers.find(
+                        (a) =>
+                          a.imie_nazwisko.trim().toLowerCase() ===
+                          (offer.osoba_przygotowujaca || '').trim().toLowerCase()
+                      )?.id || ''
+                    }
+                    onChange={(e) => {
+                      const found = authorizers.find((a) => a.id === e.target.value);
+                      if (found) onApplyPreparerToOffer(found);
+                    }}
+                    className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-800 focus:border-[#004a99] focus:outline-none max-w-[180px]"
+                  >
+                    <option value="">Wybierz z bazy...</option>
+                    {authorizers.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.imie_nazwisko}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
             </div>
           </div>
         </div>

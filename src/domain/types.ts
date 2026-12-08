@@ -217,6 +217,7 @@ export interface DocumentHeadingsConfig {
   summaryHeading: string;
   commercialTermsHeading: string;
   authorizationHeading: string;
+  preparerHeading?: string;
 }
 
 export interface DocumentStaticTextsConfig {
@@ -262,10 +263,16 @@ export interface PatternOfferDefaults {
   warunki_platnosci: string;
   waznosc_oferty: string;
   uwagi_handlowe: string;
+  pokaz_autoryzacje?: boolean;
   osoba_zatwierdzajaca: string;
   osoba_zatwierdzajaca_stanowisko: string;
   osoba_zatwierdzajaca_telefon: string;
   osoba_zatwierdzajaca_email: string;
+  pokaz_przygotowal?: boolean;
+  osoba_przygotowujaca?: string;
+  osoba_przygotowujaca_stanowisko?: string;
+  osoba_przygotowujaca_telefon?: string;
+  osoba_przygotowujaca_email?: string;
 }
 
 export interface StationPatternRecord {
@@ -355,11 +362,18 @@ export interface CommercialTermsPayload {
 }
 
 export interface AuthorizationPayload {
+  showAuthorizer?: boolean;
+  showPreparer?: boolean;
   heading: string;
   person: string;
   role?: string;
   phone: string;
   email: string;
+  preparerHeading?: string;
+  preparerPerson?: string;
+  preparerRole?: string;
+  preparerPhone?: string;
+  preparerEmail?: string;
   stampLabel: string;
   signatureLabel?: string;
 }
@@ -430,10 +444,16 @@ export interface UnifiedOffer {
   waznosc_oferty: string;
   uwagi_handlowe?: string;
 
+  pokaz_autoryzacje?: boolean;
   osoba_zatwierdzajaca: string;
   osoba_zatwierdzajaca_stanowisko?: string;
   osoba_zatwierdzajaca_telefon: string;
   osoba_zatwierdzajaca_email: string;
+  pokaz_przygotowal?: boolean;
+  osoba_przygotowujaca?: string;
+  osoba_przygotowujaca_stanowisko?: string;
+  osoba_przygotowujaca_telefon?: string;
+  osoba_przygotowujaca_email?: string;
 
   stations: StationItem[];
   documentState: OfferDocumentState;
@@ -566,3 +586,17 @@ export function createDefaultLvPoles(outgoingCount: string | number = '12'): LvP
     ilosc: /odpływ|odplyw/i.test(pole.nazwa) ? String(outgoingCount) : pole.ilosc,
   }));
 }
+
+export const DEFAULT_AUTHORIZER_PERSON = {
+  imie_nazwisko: 'Barbara Baprawska',
+  stanowisko: 'Specjalista ds. Ofertowania',
+  telefon: 'tel. (22) 543 72 31; kom. 602 511 977',
+  email: 'bbaprawska@grupaenco.pl',
+} as const;
+
+export const DEFAULT_PREPARER_PERSON = {
+  imie_nazwisko: 'Aleksander Loghmari',
+  stanowisko: '',
+  telefon: 'tel. (22) 543 72 25; kom. 512 346 797',
+  email: 'dh@grupaenco.pl',
+} as const;
