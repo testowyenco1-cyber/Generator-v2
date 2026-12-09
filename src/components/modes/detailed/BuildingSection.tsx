@@ -76,9 +76,21 @@ export default function BuildingSection({
     const currentUpper = String(b.typ_budynku || '').trim().toUpperCase();
     const targetUpper = String(val || '').trim().toUpperCase();
     const fromType: PatternStationType | null =
-      currentUpper === 'NZ' || currentUpper === 'BEK' ? (currentUpper as PatternStationType) : null;
+      currentUpper === 'BEK'
+        ? 'BEK'
+        : currentUpper === 'ZKSN'
+        ? 'ZKSN'
+        : currentUpper === 'NZ'
+        ? 'NZ'
+        : null;
     const toType: PatternStationType | null =
-      targetUpper === 'NZ' || targetUpper === 'BEK' ? (targetUpper as PatternStationType) : null;
+      targetUpper === 'BEK'
+        ? 'BEK'
+        : targetUpper === 'ZKSN'
+        ? 'ZKSN'
+        : targetUpper === 'NZ'
+        ? 'NZ'
+        : null;
 
     if (safeIdx === 0 && patterns && fromType && toType && fromType !== toType) {
       setPendingTypeSwitch({
@@ -654,7 +666,8 @@ export default function BuildingSection({
               station,
               pendingTypeSwitch.toType,
               patterns,
-              stationIndex
+              stationIndex,
+              pendingTypeSwitch.rawTargetValue
             );
             if (onSwitchStationWithPattern) {
               onSwitchStationWithPattern(nextStation);

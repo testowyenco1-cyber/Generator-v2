@@ -5,7 +5,7 @@
 
 export type WorkMode = 'table' | 'detailed' | 'document';
 
-export type StationTemplateType = 'stacja_nz' | 'stacja_bek' | 'komponenty' | string;
+export type StationTemplateType = 'stacja_nz' | 'stacja_bek' | 'zksn' | 'komponenty' | string;
 
 export interface BuildingSpec {
   id?: string;
@@ -172,7 +172,7 @@ export interface StationItem {
   documentConfig?: OfferDocumentConfig;
 }
 
-export type PatternStationType = 'NZ' | 'BEK';
+export type PatternStationType = 'NZ' | 'BEK' | 'ZKSN';
 
 export type StationSectionOrderKey =
   | 'building'
@@ -286,6 +286,7 @@ export interface StationPatternRecord {
 export interface StationPatternsStore {
   NZ: StationPatternRecord;
   BEK: StationPatternRecord;
+  ZKSN: StationPatternRecord;
 }
 
 // --- Live Document Block Model ---

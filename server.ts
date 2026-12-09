@@ -390,16 +390,16 @@ async function startServer() {
     }
   });
 
-  // Get central NZ / BEK document & station patterns
+  // Get central NZ / BEK / ZKSN document & station patterns
   app.get("/api/patterns", (req, res) => {
     res.json(storageReadPatterns(storagePaths));
   });
 
-  // Save a single NZ or BEK pattern independently
+  // Save a single NZ, BEK, or ZKSN pattern independently
   app.put("/api/patterns/:type", (req, res) => {
     const rawType = String(req.params.type || "").toUpperCase();
-    if (rawType !== "NZ" && rawType !== "BEK") {
-      return res.status(400).json({ error: "Obsługiwane typy wzorów to wyłącznie NZ lub BEK." });
+    if (rawType !== "NZ" && rawType !== "BEK" && rawType !== "ZKSN") {
+      return res.status(400).json({ error: "Obsługiwane typy wzorów to wyłącznie NZ, BEK lub ZKSN." });
     }
     try {
       const patterns = storageSavePattern(storagePaths, rawType as PatternStationType, req.body);
@@ -411,11 +411,11 @@ async function startServer() {
     }
   });
 
-  // Reset a single NZ or BEK pattern to factory defaults
+  // Reset a single NZ, BEK, or ZKSN pattern to factory defaults
   app.post("/api/patterns/:type/reset", (req, res) => {
     const rawType = String(req.params.type || "").toUpperCase();
-    if (rawType !== "NZ" && rawType !== "BEK") {
-      return res.status(400).json({ error: "Obsługiwane typy wzorów to wyłącznie NZ lub BEK." });
+    if (rawType !== "NZ" && rawType !== "BEK" && rawType !== "ZKSN") {
+      return res.status(400).json({ error: "Obsługiwane typy wzorów to wyłącznie NZ, BEK lub ZKSN." });
     }
     try {
       const patterns = storageResetPattern(storagePaths, rawType as PatternStationType);

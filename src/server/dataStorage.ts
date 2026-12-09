@@ -324,7 +324,7 @@ export function ensureStorageInitialized(paths: StoragePaths): void {
     writeJsonFileAtomic(paths.favoritesFile, initialFavorites);
   }
 
-  // 7. Central document & station patterns (Wzory dokumentu NZ / BEK)
+  // 7. Central document & station patterns (Wzory dokumentu NZ / BEK / ZKSN)
   if (!fs.existsSync(paths.patternsFile)) {
     const currentFavorites = readFavorites(paths);
     const initialPatterns = normalizePatternsStore(null, currentFavorites);
@@ -701,10 +701,10 @@ export function getStorageInfo(paths: StoragePaths): StorageInfoResponse {
       inspectFileEntry(
         paths,
         'patterns',
-        'Wzory dokumentu i domyślne konfiguracje (NZ / BEK)',
-        'Centralne wzorce domyślnej stacji, nagłówków, kolejności sekcji oraz stopki dla NZ i BEK.',
+        'Wzory dokumentu i domyślne konfiguracje (NZ / BEK / ZKSN)',
+        'Centralne wzorce domyślnej stacji, nagłówków, kolejności sekcji oraz stopki dla NZ, BEK i ZKSN.',
         paths.patternsFile,
-        2
+        3
       ),
       inspectFileEntry(
         paths,

@@ -499,10 +499,11 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
           if (buildings.length === 1) {
             const b = buildings[0];
             const qty = parseUnitMultiplier(b.ilosc_sztuk);
+            const typeParenLabel = formatBuildingHeadingBadge(b, 'ŻELBETOWY');
             const singleTitle =
               qty > 1 && h.buildingTitle === DEFAULT_DOCUMENT_HEADINGS.buildingTitle
-                ? `${numStr} — OBUDOWA / BUDYNKI STACJI (${qty}× ${b.typ_budynku || 'ŻELBETOWY'})`
-                : `${numStr} — ${h.buildingTitle} (${qty > 1 ? `${qty}× ` : ''}${b.typ_budynku || 'ŻELBETOWY'})`;
+                ? `${numStr} — OBUDOWA / BUDYNKI STACJI (${qty}× ${typeParenLabel})`
+                : `${numStr} — ${h.buildingTitle} (${qty > 1 ? `${qty}× ` : ''}${typeParenLabel})`;
 
             blocks.push(
               makeGeneratedBlock(`${prefix}:building:heading`, {
@@ -531,12 +532,13 @@ export function generateDocumentBlocksFromOffer(offer: UnifiedOffer): DocumentBl
             buildings.forEach((b, bIdx) => {
               const qty = parseUnitMultiplier(b.ilosc_sztuk);
               const subLabel = b.nazwa?.trim() || `Budynek ${bIdx + 1}`;
+              const subTypeParenLabel = formatBuildingHeadingBadge(b, 'NZ');
               blocks.push(
                 makeGeneratedBlock(`${prefix}:building:${bIdx}:heading`, {
                   kind: 'heading',
                   level: 3,
                   keepWithNext: true,
-                  title: `${numStr}.${bIdx + 1} — ${subLabel} (${b.typ_budynku || 'NZ'}${qty > 1 ? ` · ${qty} szt.` : ''})`,
+                  title: `${numStr}.${bIdx + 1} — ${subLabel} (${subTypeParenLabel}${qty > 1 ? ` · ${qty} szt.` : ''})`,
                 })
               );
               blocks.push(
@@ -1206,3 +1208,37 @@ export function resolveAuthorizationParties(auth: AuthorizationPayload): {
   };
 }
 
+export function parseMetersToCentimeters(raw: string | number | undefined | null): number | null {
+  if (raw === undefined || raw === null) return null;
+  const normalized = String(raw)
+    .trim()
+    .replace(/\s+/g, '')
+    .replace(',', '.')
+    .replace(/m$/i, '');
+  if (!normalized || !/^[+-]?\d+(?:\.\d+)?$/.test(normalized)) {
+    return null;
+  }
+  const meters = Number(normalized);
+  if (!Number.isFinite(meters) || meters <= 0) {
+    return null;
+  }
+  return Math.round(meters * 100);
+}
+
+export function formatBuildingHeadingBadge(
+  building: Pick<BuildingSpec, 'typ_budynku' | 'wymiary_dlugosc' | 'wymiary_szerokosc'>,
+  fallbackType = 'ŻELBETOWY'
+): string {
+  const rawTyp = (building.typ_budynku || '').trim();
+  if (!rawTyp) return fallbackType;
+  const upperTyp = rawTyp.toUpperCase();
+  if (upperTyp !== 'BEK' && upperTyp !== 'NZ') {
+    return rawTyp;
+  }
+  const lengthCm = parseMetersToCentimeters(building.wymiary_dlugosc);
+  const widthCm = parseMetersToCentimeters(building.wymiary_szerokosc);
+  if (lengthCm !== null && widthCm !== null) {
+    return `${upperTyp} ${lengthCm}/${widthCm}`;
+  }
+  return upperTyp;
+}

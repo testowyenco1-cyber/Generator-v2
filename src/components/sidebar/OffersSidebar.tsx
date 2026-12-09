@@ -181,6 +181,19 @@ export default function OffersSidebar({
                 type="button"
                 onClick={() => {
                   setNewMenuOpen(false);
+                  onCreateOffer('zksn');
+                }}
+                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm text-slate-800 hover:bg-slate-50"
+              >
+                <span className="truncate">ZKSN (Złącze SN)</span>
+                <span className="shrink-0 font-mono text-[10px] font-semibold text-teal-700">
+                  Wzór ZKSN
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setNewMenuOpen(false);
                   onCreateOffer('komponenty');
                 }}
                 className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm text-slate-800 hover:bg-slate-50"
@@ -393,7 +406,7 @@ export default function OffersSidebar({
             <span>Konfigurator wzoru</span>
           </span>
           <span className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#004a99]">
-            NZ/BEK
+            NZ/BEK/ZKSN
           </span>
         </button>
 

@@ -27,17 +27,17 @@ export function resolveStationFavoriteGroup(
   if (!stationOrType) return 'NZ';
   if (typeof stationOrType === 'string') {
     const norm = stationOrType.toLowerCase();
-    return norm.includes('bek') || norm.includes('zksn') ? 'BEK' : 'NZ';
+    return norm.includes('bek') ? 'BEK' : 'NZ';
   }
   const buildingType = String(stationOrType.budynek?.typ_budynku || '').toLowerCase();
-  if (buildingType === 'bek' || buildingType === 'zksn') {
+  if (buildingType === 'bek') {
     return 'BEK';
   }
-  if (buildingType === 'nz' || buildingType === 'obudowa') {
+  if (buildingType === 'nz' || buildingType === 'zksn' || buildingType === 'obudowa') {
     return 'NZ';
   }
   const offerType = String(stationOrType.offer_type || '').toLowerCase();
-  return offerType.includes('bek') || offerType.includes('zksn') ? 'BEK' : 'NZ';
+  return offerType.includes('bek') ? 'BEK' : 'NZ';
 }
 
 export function resolveFavoriteGroupForOfferType(
@@ -47,7 +47,7 @@ export function resolveFavoriteGroupForOfferType(
   if (norm.includes('komponenty') || norm.includes('komp')) {
     return null;
   }
-  return norm.includes('bek') || norm.includes('zksn') ? 'BEK' : 'NZ';
+  return norm.includes('bek') ? 'BEK' : 'NZ';
 }
 
 export function getFavoriteGroupLabel(group: FavoriteStationType): string {

@@ -23,6 +23,10 @@ import {
   StationTemplateType,
   UnifiedOffer,
 } from './types';
+import {
+  isZksnType,
+  resolveDefaultPatternKeyForObjectType,
+} from './objectTypes';
 
 export const DEFAULT_STATION_SECTION_ORDER: StationSectionOrderKey[] = [
   'building',
@@ -319,11 +323,12 @@ export function normalizeDocumentConfig(raw: any): OfferDocumentConfig {
 export function createFactoryPatternRecord(
   stationType: PatternStationType
 ): StationPatternRecord {
-  const templateType: StationTemplateType = stationType === 'BEK' ? 'stacja_bek' : 'stacja_nz';
+  const templateType: StationTemplateType =
+    stationType === 'BEK' ? 'stacja_bek' : stationType === 'ZKSN' ? 'zksn' : 'stacja_nz';
   const defaultStation = createDefaultStation(
     templateType,
     0,
-    stationType === 'BEK' ? 'STACJA BEK-1' : 'POST NZ-1'
+    stationType === 'BEK' ? 'STACJA BEK-1' : stationType === 'ZKSN' ? 'ZKSN-1' : 'POST NZ-1'
   );
   return {
     stationType,
@@ -341,6 +346,7 @@ export function createFactoryPatternsStore(): StationPatternsStore {
   return {
     NZ: createFactoryPatternRecord('NZ'),
     BEK: createFactoryPatternRecord('BEK'),
+    ZKSN: createFactoryPatternRecord('ZKSN'),
   };
 }
 
@@ -353,7 +359,8 @@ export function normalizeStationPatternRecord(
     return factory;
   }
 
-  const templateType: StationTemplateType = stationType === 'BEK' ? 'stacja_bek' : 'stacja_nz';
+  const templateType: StationTemplateType =
+    stationType === 'BEK' ? 'stacja_bek' : stationType === 'ZKSN' ? 'zksn' : 'stacja_nz';
   const normalizedStation = raw.stationDefaults
     ? normalizeStationItem(
         {
@@ -449,6 +456,7 @@ export function normalizePatternsStore(
 ): StationPatternsStore {
   const hasRawNZ = raw && typeof raw === 'object' && raw.NZ;
   const hasRawBEK = raw && typeof raw === 'object' && raw.BEK;
+  const hasRawZKSN = raw && typeof raw === 'object' && raw.ZKSN;
 
   let nz = normalizeStationPatternRecord(hasRawNZ ? raw.NZ : null, 'NZ');
   let bek = normalizeStationPatternRecord(hasRawBEK ? raw.BEK : null, 'BEK');
@@ -485,14 +493,39 @@ export function normalizePatternsStore(
     }
   }
 
-  return { NZ: nz, BEK: bek };
+  const zksn = hasRawZKSN
+    ? normalizeStationPatternRecord(raw.ZKSN, 'ZKSN')
+    : hasRawNZ
+    ? normalizeStationPatternRecord(
+        {
+          ...nz,
+          stationDefaults: {
+            ...nz.stationDefaults,
+            post_temat:
+              !nz.stationDefaults.post_temat ||
+              /^POST\s+NZ-1$/i.test(nz.stationDefaults.post_temat.trim())
+                ? 'ZKSN-1'
+                : nz.stationDefaults.post_temat,
+          },
+        },
+        'ZKSN'
+      )
+    : createFactoryPatternRecord('ZKSN');
+
+  return { NZ: nz, BEK: bek, ZKSN: zksn };
 }
 
 export function validateStationPatternRecord(
   record: StationPatternRecord
 ): { ok: true } | { ok: false; error: string } {
-  if (!record || (record.stationType !== 'NZ' && record.stationType !== 'BEK')) {
-    return { ok: false, error: 'Nieprawidłowy typ stacji wzoru (dozwolone: NZ lub BEK).' };
+  if (
+    !record ||
+    (record.stationType !== 'NZ' && record.stationType !== 'BEK' && record.stationType !== 'ZKSN')
+  ) {
+    return {
+      ok: false,
+      error: 'Nieprawidłowy typ stacji wzoru (dozwolone: NZ, BEK lub ZKSN).',
+    };
   }
   if (!record.stationDefaults || typeof record.stationDefaults !== 'object') {
     return { ok: false, error: 'Brak domyślnej konfiguracji stacji we wzorze.' };
@@ -520,11 +553,7 @@ export function validateStationPatternRecord(
 }
 
 export function resolvePatternType(type: StationTemplateType | string | undefined): PatternStationType | null {
-  const normalized = String(type || '').toLowerCase();
-  if (normalized.includes('komponenty') || normalized.includes('komp')) return null;
-  if (normalized.includes('bek') || normalized.includes('zksn')) return 'BEK';
-  if (normalized.includes('nz') || normalized === 'stacja_nz' || !normalized) return 'NZ';
-  return null;
+  return resolveDefaultPatternKeyForObjectType(type);
 }
 
 function regenerateNestedUnitIds(station: StationItem): StationItem {
@@ -583,8 +612,14 @@ export function buildStationFromPattern(
   const baseStation = regenerateNestedUnitIds(
     normalizeStationItem(pattern.stationDefaults, null, index)
   );
-  const templateType: StationTemplateType = patternKey === 'BEK' ? 'stacja_bek' : 'stacja_nz';
-  const defaultPrefix = patternKey === 'BEK' ? 'STACJA BEK' : 'POST NZ';
+  const isZksn = isZksnType(type);
+  const resolvedOfferType: StationTemplateType = isZksn
+    ? 'zksn'
+    : patternKey === 'BEK'
+    ? 'stacja_bek'
+    : 'stacja_nz';
+  const resolvedBuildingType = isZksn ? 'ZKSN' : patternKey;
+  const defaultPrefix = isZksn ? 'ZKSN' : patternKey === 'BEK' ? 'STACJA BEK' : 'POST NZ';
   const rawBasePost = (pattern.stationDefaults.post_temat || '').trim();
   const resolvedPostTemat =
     postTemat?.trim() ||
@@ -593,15 +628,15 @@ export function buildStationFromPattern(
   return {
     ...baseStation,
     id: makeId('stacja'),
-    offer_type: templateType,
+    offer_type: resolvedOfferType,
     post_temat: resolvedPostTemat,
     budynek: {
       ...baseStation.budynek,
-      typ_budynku: patternKey,
+      typ_budynku: resolvedBuildingType,
     },
     budynki: (baseStation.budynki || [baseStation.budynek]).map((b, bIdx) => ({
       ...b,
-      typ_budynku: bIdx === 0 ? patternKey : b.typ_budynku || patternKey,
+      typ_budynku: bIdx === 0 ? resolvedBuildingType : b.typ_budynku || resolvedBuildingType,
     })),
     documentConfig: JSON.parse(JSON.stringify(normalizeDocumentConfig(pattern.documentConfig))),
   };
@@ -670,10 +705,17 @@ export function applyPatternSwitchToExistingStation(
   existingStation: StationItem,
   targetType: PatternStationType,
   patterns: StationPatternsStore | null | undefined,
-  stationIndex = 0
+  stationIndex = 0,
+  targetRawType?: string
 ): StationItem {
+  const requestedType: StationTemplateType =
+    targetRawType && isZksnType(targetRawType)
+      ? 'zksn'
+      : targetType === 'BEK'
+      ? 'stacja_bek'
+      : 'stacja_nz';
   const fresh = buildStationFromPattern(
-    targetType === 'BEK' ? 'stacja_bek' : 'stacja_nz',
+    requestedType,
     patterns,
     stationIndex,
     existingStation.post_temat
@@ -693,6 +735,8 @@ export function switchStationTypeOnly(
   const nextOfferType: StationTemplateType =
     upper === 'BEK'
       ? 'stacja_bek'
+      : upper === 'ZKSN'
+      ? 'zksn'
       : upper === 'NZ'
       ? 'stacja_nz'
       : existingStation.offer_type;
@@ -732,10 +776,16 @@ export function moveListItemDown<T>(list: T[], index: number): T[] {
 }
 
 export function buildPreviewOfferForPattern(pattern: StationPatternRecord): UnifiedOffer {
-  const type: StationTemplateType = pattern.stationType === 'BEK' ? 'stacja_bek' : 'stacja_nz';
+  const type: StationTemplateType =
+    pattern.stationType === 'BEK'
+      ? 'stacja_bek'
+      : pattern.stationType === 'ZKSN'
+      ? 'zksn'
+      : 'stacja_nz';
   const tempStore: StationPatternsStore = {
     NZ: pattern.stationType === 'NZ' ? pattern : createFactoryPatternRecord('NZ'),
     BEK: pattern.stationType === 'BEK' ? pattern : createFactoryPatternRecord('BEK'),
+    ZKSN: pattern.stationType === 'ZKSN' ? pattern : createFactoryPatternRecord('ZKSN'),
   };
   const previewOffer = buildOfferFromPattern(type, tempStore, 'L. Dz. 100/01/26');
   previewOffer.klient_nazwa = 'PRZYKŁADOWY ZAMAWIAJĄCY SP. Z O.O.';

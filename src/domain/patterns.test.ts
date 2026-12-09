@@ -123,7 +123,7 @@ test('pattern edits never retroactively alter already-created offers or legacy o
   // Re-generate blocks on existing snapshot offer -> retains old snapshotted headings & footer
   const regeneratedBlocks = generateDocumentBlocksFromOffer(offerSnapshot);
   const bldBlock = regeneratedBlocks.find((b) => b.sourceKey?.endsWith(':building:heading'));
-  assert.equal(bldBlock?.title, '01 — OBUDOWA / BUDYNEK STACJI (NZ)');
+  assert.equal(bldBlock?.title, '01 — OBUDOWA / BUDYNEK STACJI (NZ 210/290)');
   assert.equal(offerSnapshot.documentConfig?.footer.companyName, 'ENCO Sp. z o.o.');
 
   // Legacy offer without documentConfig uses factory defaults intact
@@ -133,7 +133,7 @@ test('pattern edits never retroactively alter already-created offers or legacy o
   const legacyBlocks = generateDocumentBlocksFromOffer(legacyOffer);
   assert.equal(
     legacyBlocks.find((b) => b.sourceKey?.endsWith(':building:heading'))?.title,
-    '01 — OBUDOWA / BUDYNEK STACJI (NZ)'
+    '01 — OBUDOWA / BUDYNEK STACJI (NZ 210/290)'
   );
 });
 

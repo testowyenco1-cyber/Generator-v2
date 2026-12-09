@@ -46,6 +46,7 @@ export function prepareOfferAsDefaultTemplate(offer: UnifiedOffer): UnifiedOffer
 
 export function getStationTypeDisplayLabel(type: StationTemplateType): string {
   const normalized = String(type || '').toLowerCase();
+  if (normalized.includes('zksn')) return 'ZKSN (Złącze SN)';
   if (normalized.includes('bek')) return 'Stacja transformatorowa BEK';
   if (normalized.includes('komponenty')) return 'Komponenty i osprzęt SN/nN';
   return 'Stacja transformatorowa NZ';

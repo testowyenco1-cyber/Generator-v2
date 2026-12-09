@@ -17,9 +17,11 @@ import {
   ensureHeadingWithColon,
   formatAuthEmailLine,
   formatAuthPhoneLine,
+  formatBuildingHeadingBadge,
   generateDocumentBlocksFromOffer,
   hasPositiveConduitCount,
   isColorSelected,
+  parseMetersToCentimeters,
   refreshBlockFromUpstream,
   resolveAuthorizationParties,
   syncDocumentWithOffer,
@@ -1563,3 +1565,98 @@ test('unselected RAL colors and zero-count conduits automatically hide from buil
   assert.equal(hiddenIds.includes('b-ral-stolarka'), false);
   assert.equal(hiddenIds.includes('b-ral-dach'), false);
 });
+
+test('BEK and NZ building headings format dimensions in integer centimeters inside parentheses and auto-update via syncDocumentWithOffer', () => {
+  // 1. Meter-to-centimeter conversion (dot, comma, IEEE float edge cases, invalid values)
+  assert.equal(parseMetersToCentimeters('2.50'), 250);
+  assert.equal(parseMetersToCentimeters('4,20'), 420);
+  assert.equal(parseMetersToCentimeters('2.10'), 210);
+  assert.equal(parseMetersToCentimeters('2.90'), 290);
+  assert.equal(parseMetersToCentimeters('2.55'), 255);
+  assert.equal(parseMetersToCentimeters('4,70 m'), 470);
+  assert.equal(parseMetersToCentimeters('0'), null);
+  assert.equal(parseMetersToCentimeters(''), null);
+  assert.equal(parseMetersToCentimeters('abc'), null);
+
+  // 2. Prompt examples for BEK and NZ
+  assert.equal(
+    formatBuildingHeadingBadge({ typ_budynku: 'BEK', wymiary_dlugosc: '2.50', wymiary_szerokosc: '4.20' }),
+    'BEK 250/420'
+  );
+  assert.equal(
+    formatBuildingHeadingBadge({ typ_budynku: 'NZ', wymiary_dlugosc: '2.10', wymiary_szerokosc: '2.90' }),
+    'NZ 210/290'
+  );
+  assert.equal(
+    formatBuildingHeadingBadge({ typ_budynku: 'BEK', wymiary_dlugosc: '2,50', wymiary_szerokosc: '4,70' }),
+    'BEK 250/470'
+  );
+
+  // 3. ZKSN must NOT assume NZ dimensions and keeps "(ZKSN)"
+  assert.equal(
+    formatBuildingHeadingBadge({ typ_budynku: 'ZKSN', wymiary_dlugosc: '2.10', wymiary_szerokosc: '2.90' }),
+    'ZKSN'
+  );
+  // Missing/invalid dimension falls back cleanly to bare type
+  assert.equal(
+    formatBuildingHeadingBadge({ typ_budynku: 'BEK', wymiary_dlugosc: '', wymiary_szerokosc: '4.20' }),
+    'BEK'
+  );
+
+  // 4. End-to-end document sync on length, width, and type changes without manual refresh
+  let offer = createDefaultUnifiedOffer('stacja_bek', 'L. Dz. 950/12/26');
+  offer.stations[0] = withStationBuildings(offer.stations[0], [
+    { ...offer.stations[0].budynek, typ_budynku: 'BEK', wymiary_dlugosc: '2.50', wymiary_szerokosc: '4.20' },
+  ]);
+  offer = syncDocumentWithOffer(offer).offer;
+
+  const getHeadingTitle = (o: typeof offer) =>
+    o.documentState.blocks.find((b) => b.sourceKey?.endsWith(':building:heading'))?.title;
+
+  assert.equal(getHeadingTitle(offer), '01 — OBUDOWA / BUDYNEK STACJI (BEK 250/420)');
+
+  // Change width -> updates automatically
+  offer.stations[0] = withStationBuildings(offer.stations[0], [
+    { ...offer.stations[0].budynek, wymiary_szerokosc: '4.70' },
+  ]);
+  offer = syncDocumentWithOffer(offer).offer;
+  assert.equal(getHeadingTitle(offer), '01 — OBUDOWA / BUDYNEK STACJI (BEK 250/470)');
+
+  // Change length -> updates automatically
+  offer.stations[0] = withStationBuildings(offer.stations[0], [
+    { ...offer.stations[0].budynek, wymiary_dlugosc: '2.10', wymiary_szerokosc: '2.90' },
+  ]);
+  offer = syncDocumentWithOffer(offer).offer;
+  assert.equal(getHeadingTitle(offer), '01 — OBUDOWA / BUDYNEK STACJI (BEK 210/290)');
+
+  // Change type from BEK to NZ -> updates automatically
+  offer.stations[0] = withStationBuildings(offer.stations[0], [
+    { ...offer.stations[0].budynek, typ_budynku: 'NZ' },
+  ]);
+  offer = syncDocumentWithOffer(offer).offer;
+  assert.equal(getHeadingTitle(offer), '01 — OBUDOWA / BUDYNEK STACJI (NZ 210/290)');
+
+  // Multi-building subheadings include dimensions per module while preserving quantities
+  offer.stations[0] = withStationBuildings(offer.stations[0], [
+    { ...offer.stations[0].budynek, id: 'm1', nazwa: 'Moduł A', typ_budynku: 'NZ', wymiary_dlugosc: '2.10', wymiary_szerokosc: '2.90', ilosc_sztuk: '1' },
+    { ...offer.stations[0].budynek, id: 'm2', nazwa: 'Moduł B', typ_budynku: 'BEK', wymiary_dlugosc: '2.50', wymiary_szerokosc: '4.20', ilosc_sztuk: '2' },
+  ]);
+  offer = syncDocumentWithOffer(offer).offer;
+  const b0Heading = offer.documentState.blocks.find((b) => b.sourceKey?.endsWith(':building:0:heading'));
+  const b1Heading = offer.documentState.blocks.find((b) => b.sourceKey?.endsWith(':building:1:heading'));
+  assert.equal(b0Heading?.title, '01.1 — Moduł A (NZ 210/290)');
+  assert.equal(b1Heading?.title, '01.2 — Moduł B (BEK 250/420 · 2 szt.)');
+
+  // Komponenty remains unaffected
+  const compOffer = syncDocumentWithOffer(createDefaultUnifiedOffer('komponenty', 'L. Dz. 951/12/26')).offer;
+  assert.equal(compOffer.stations[0].budynek.typ_budynku, 'komponenty');
+  assert.equal(
+    compOffer.documentState.blocks.some((b) => b.sourceKey?.endsWith(':building:heading')),
+    false
+  );
+  assert.equal(
+    compOffer.documentState.blocks.find((b) => b.kind === 'station_banner')?.title,
+    'OPIS TECHNICZNY DLA POZYCJI 1: KOMPONENTY (ZESTAW KOMPONENTÓW 1)'
+  );
+});
+

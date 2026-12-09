@@ -125,7 +125,13 @@ export default function DetailedModeEditor({
     });
     onSelectStation(newSt.id);
     const typeLabel =
-      inferredType === 'stacja_bek' ? 'BEK' : inferredType === 'stacja_nz' ? 'NZ' : 'nową';
+      inferredType === 'zksn'
+        ? 'ZKSN'
+        : inferredType === 'stacja_bek'
+        ? 'BEK'
+        : inferredType === 'stacja_nz'
+        ? 'NZ'
+        : 'nową';
     toast(
       `Dodano pozycję "${newSt.post_temat}" zgodnie z aktualnym wzorem ${typeLabel}.`,
       'success'
@@ -218,6 +224,15 @@ export default function DetailedModeEditor({
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Dodaj BEK</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleAddStation('zksn')}
+                title="Dodaj ZKSN (Złącze SN) na bazie aktualnego wzoru ZKSN"
+                className="inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-teal-700 hover:text-teal-800 whitespace-nowrap"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Dodaj ZKSN</span>
               </button>
               {favorites.length > 0 && (
                 <select

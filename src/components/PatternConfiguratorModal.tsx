@@ -174,7 +174,12 @@ export default function PatternConfiguratorModal({
       ...prev,
       stationDefaults: {
         ...nextStation,
-        offer_type: prev.stationType === 'BEK' ? 'stacja_bek' : 'stacja_nz',
+        offer_type:
+          prev.stationType === 'BEK'
+            ? 'stacja_bek'
+            : prev.stationType === 'ZKSN'
+            ? 'zksn'
+            : 'stacja_nz',
         budynek: {
           ...nextStation.budynek,
           typ_budynku: prev.stationType,
@@ -267,9 +272,12 @@ export default function PatternConfiguratorModal({
   };
 
   const handleResetToFactory = async () => {
+    const otherTypes = (['NZ', 'BEK', 'ZKSN'] as const)
+      .filter((t) => t !== activeType)
+      .join(', ');
     const ok = await confirm({
       title: `Przywrócić wzór początkowy ${activeType}?`,
-      message: `Wszystkie ustawienia domyślne stacji, nagłówki, kolejność sekcji i stopka dla typu ${activeType} zostaną przywrócone do stanu fabrycznego. Wzór dla ${activeType === 'NZ' ? 'BEK' : 'NZ'} oraz zapisane wcześniej oferty pozostaną bez zmian.`,
+      message: `Wszystkie ustawienia domyślne stacji, nagłówki, kolejność sekcji i stopka dla typu ${activeType} zostaną przywrócone do stanu fabrycznego. Wzory dla ${otherTypes} oraz zapisane wcześniej oferty pozostaną bez zmian.`,
       danger: true,
       confirmLabel: 'Przywróć wzór początkowy',
     });
@@ -343,13 +351,13 @@ export default function PatternConfiguratorModal({
           </div>
 
           <div className="flex items-center gap-3">
-            {/* Independent NZ / BEK Switcher */}
+            {/* Independent NZ / BEK / ZKSN Switcher */}
             <div
               role="tablist"
               aria-label="Wybór typu stacji wzoru"
               className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-100 p-1"
             >
-              {(['NZ', 'BEK'] as const).map((typeKey) => (
+              {(['NZ', 'BEK', 'ZKSN'] as const).map((typeKey) => (
                 <button
                   key={typeKey}
                   type="button"
@@ -1561,7 +1569,7 @@ export default function PatternConfiguratorModal({
                     Dane stopki dokumentu (A4, PDF, DOCX) dla wzoru {activeType}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Zmiany w stopce są niezależne pomiędzy wzorami NZ i BEK i obowiązują w podglądzie wydruku, eksporcie PDF oraz DOCX.
+                    Zmiany w stopce są niezależne pomiędzy wzorami NZ, BEK i ZKSN i obowiązują w podglądzie wydruku, eksporcie PDF oraz DOCX.
                   </p>
                 </div>
 

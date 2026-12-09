@@ -121,7 +121,7 @@ test('ensureStorageInitialized migrates legacy root JSONs once and never overwri
     assert.equal(info.files.length, 7);
     assert.equal(info.files.find((f) => f.key === 'clients')?.recordCount, 1);
     assert.equal(info.files.find((f) => f.key === 'favorites')?.recordCount, 1);
-    assert.equal(info.files.find((f) => f.key === 'patterns')?.recordCount, 2);
+    assert.equal(info.files.find((f) => f.key === 'patterns')?.recordCount, 3);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -360,6 +360,21 @@ test('document patterns storage keeps NZ and BEK independent, supports reset, an
     const afterBekReset = resetPatternRecord(dstPaths, 'BEK');
     assert.equal(afterBekReset.BEK.documentConfig.headings.snTitle, 'ROZDZIELNICA SN');
     assert.equal(afterBekReset.NZ.documentConfig.headings.buildingTitle, 'NIESTANDARDOWA OBUDOWA NZ');
+
+    // Edit & reset ZKSN pattern independently without touching NZ or BEK
+    const customZksn = createFactoryPatternRecord('ZKSN');
+    customZksn.documentConfig.headings.buildingTitle = 'NIESTANDARDOWA OBUDOWA ZKSN';
+    customZksn.stationDefaults.budynek.wymiary_dlugosc = '3.33';
+    const afterZksnSave = savePatternRecord(dstPaths, 'ZKSN', customZksn);
+    assert.equal(afterZksnSave.ZKSN.stationDefaults.budynek.wymiary_dlugosc, '3.33');
+    assert.equal(afterZksnSave.ZKSN.documentConfig.headings.buildingTitle, 'NIESTANDARDOWA OBUDOWA ZKSN');
+    assert.equal(afterZksnSave.NZ.documentConfig.headings.buildingTitle, 'NIESTANDARDOWA OBUDOWA NZ');
+
+    const afterZksnReset = resetPatternRecord(dstPaths, 'ZKSN');
+    assert.equal(afterZksnReset.ZKSN.documentConfig.headings.buildingTitle, 'OBUDOWA / BUDYNEK STACJI');
+    assert.equal(afterZksnReset.ZKSN.stationDefaults.offer_type, 'zksn');
+    assert.equal(afterZksnReset.ZKSN.stationDefaults.budynek.typ_budynku, 'ZKSN');
+    assert.equal(afterZksnReset.NZ.documentConfig.headings.buildingTitle, 'NIESTANDARDOWA OBUDOWA NZ');
   } finally {
     fs.rmSync(srcRoot, { recursive: true, force: true });
     fs.rmSync(dstRoot, { recursive: true, force: true });

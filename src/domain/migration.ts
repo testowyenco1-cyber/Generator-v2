@@ -30,6 +30,7 @@ import {
 import { parseUnitMultiplier } from './multiUnit';
 import { normalizeScopeSection } from './scopeLists';
 import { normalizeOfferName } from './offerNaming';
+import { isZksnType } from './objectTypes';
 
 export function makeId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).substring(2, 9)}`;
@@ -55,7 +56,10 @@ export function inferBuildingTypeFromOfferType(
   if (normalized.includes('komponenty') || normalized.includes('komp')) {
     return 'komponenty';
   }
-  if (normalized.includes('bek') || normalized.includes('zksn')) {
+  if (normalized.includes('zksn')) {
+    return 'ZKSN';
+  }
+  if (normalized.includes('bek')) {
     return 'BEK';
   }
   return 'NZ';
@@ -603,14 +607,15 @@ export function createDefaultStation(
     );
   }
 
-  // Default NZ station
+  // Default NZ station (also temporary base for ZKSN while keeping independent ZKSN identity)
+  const isZksn = isZksnType(type);
   return normalizeStationItem(
     {
       id: makeId('stacja'),
-      offer_type: type || 'stacja_nz',
-      post_temat: postTemat || `POST NZ-${index + 1}`,
+      offer_type: isZksn ? 'zksn' : type || 'stacja_nz',
+      post_temat: postTemat || (isZksn ? `ZKSN-${index + 1}` : `POST NZ-${index + 1}`),
       budynek: {
-        typ_budynku: 'NZ',
+        typ_budynku: isZksn ? 'ZKSN' : 'NZ',
         wymiary_dlugosc: '2.10',
         wymiary_szerokosc: '2.90',
         wymiary_wysokosc: '2.66',

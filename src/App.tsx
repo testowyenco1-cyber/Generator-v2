@@ -1376,7 +1376,7 @@ function AppWorkspace() {
         />
       )}
 
-      {/* Document Pattern Configurator Modal (NZ / BEK) */}
+      {/* Document Pattern Configurator Modal (NZ / BEK / ZKSN) */}
       {showPatternConfigurator && (
         <PatternConfiguratorModal
           patterns={patterns}

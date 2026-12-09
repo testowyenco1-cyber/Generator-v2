@@ -310,10 +310,16 @@
       "warunki_platnosci": "przelew 30 dni",
       "waznosc_oferty": "30 dni",
       "uwagi_handlowe": "",
+      "pokaz_autoryzacje": true,
       "osoba_zatwierdzajaca": "Barbara Baprawska",
       "osoba_zatwierdzajaca_stanowisko": "Specjalista ds. Ofertowania",
       "osoba_zatwierdzajaca_telefon": "(22) 543 72 31",
-      "osoba_zatwierdzajaca_email": "bbaprawska@grupaenco.pl"
+      "osoba_zatwierdzajaca_email": "bbaprawska@grupaenco.pl",
+      "pokaz_przygotowal": true,
+      "osoba_przygotowujaca": "Aleksander Loghmari",
+      "osoba_przygotowujaca_stanowisko": "",
+      "osoba_przygotowujaca_telefon": "tel. (22) 543 72 25; kom. 512 346 797",
+      "osoba_przygotowujaca_email": "dh@grupaenco.pl"
     },
     "documentConfig": {
       "stationSectionOrder": [
@@ -349,7 +355,8 @@
         "exclusionsTitle": "DOSTAWA NIE OBEJMUJE",
         "summaryHeading": "ZESTAWIENIE OFERTOWE POZYCJI I WARTOŚCI",
         "commercialTermsHeading": "OGÓLNE WARUNKI HANDLOWE",
-        "authorizationHeading": "Ofertę autoryzował"
+        "authorizationHeading": "Ofertę autoryzował",
+        "preparerHeading": "Ofertę przygotował"
       },
       "staticTexts": {
         "headerDocType": "OFERTA HANDLOWA",
@@ -689,10 +696,16 @@
       "warunki_platnosci": "przelew 30 dni",
       "waznosc_oferty": "30 dni",
       "uwagi_handlowe": "",
+      "pokaz_autoryzacje": true,
       "osoba_zatwierdzajaca": "Barbara Baprawska",
       "osoba_zatwierdzajaca_stanowisko": "Specjalista ds. Ofertowania",
       "osoba_zatwierdzajaca_telefon": "(22) 543 72 31",
-      "osoba_zatwierdzajaca_email": "bbaprawska@grupaenco.pl"
+      "osoba_zatwierdzajaca_email": "bbaprawska@grupaenco.pl",
+      "pokaz_przygotowal": true,
+      "osoba_przygotowujaca": "Aleksander Loghmari",
+      "osoba_przygotowujaca_stanowisko": "",
+      "osoba_przygotowujaca_telefon": "tel. (22) 543 72 25; kom. 512 346 797",
+      "osoba_przygotowujaca_email": "dh@grupaenco.pl"
     },
     "documentConfig": {
       "stationSectionOrder": [
@@ -728,7 +741,8 @@
         "exclusionsTitle": "DOSTAWA NIE OBEJMUJE",
         "summaryHeading": "ZESTAWIENIE OFERTOWE POZYCJI I WARTOŚCI",
         "commercialTermsHeading": "OGÓLNE WARUNKI HANDLOWE",
-        "authorizationHeading": "Ofertę autoryzował"
+        "authorizationHeading": "Ofertę autoryzował",
+        "preparerHeading": "Ofertę przygotował"
       },
       "staticTexts": {
         "headerDocType": "OFERTA HANDLOWA",
@@ -766,5 +780,401 @@
       }
     },
     "updatedAt": "2026-12-07T07:13:59.807Z"
+  },
+  "ZKSN": {
+    "stationType": "ZKSN",
+    "stationDefaults": {
+      "id": "pattern-zksn",
+      "post_temat": "ZKSN-1",
+      "offer_type": "zksn",
+      "budynek": {
+        "id": "bld-1",
+        "ilosc_sztuk": "1",
+        "typ_budynku": "ZKSN",
+        "wymiary_dlugosc": "2.10",
+        "wymiary_szerokosc": "2.90",
+        "wymiary_wysokosc": "2.66",
+        "wymiary_wysokosc_typ": "zewnetrzna",
+        "przepusty_nn": "12",
+        "przepusty_nn_typ": "BWS 100",
+        "przepusty_sn": "2",
+        "przepusty_sn_typ": "BWS 150",
+        "przepusty_uziemienie": "3",
+        "przepusty_uziemienie_typ": "HEA",
+        "powloka_antygraffiti": true,
+        "kolor_obudowa": "RAL 1013",
+        "kolor_slusarka": "RAL 8014",
+        "kolor_dach": "RAL 8014",
+        "kolor_drzwi_kraty": "RAL 8014",
+        "drzwi_typ_ilosc": "1 x drzwi jednoskrzydłowe pełne EI 120 do komory transformatora\n1 x drzwi jednoskrzydłowe pełne do tablicy pomiarowej\n1 x drzwi dwuskrzydłowe z kratą wentylacyjną do pomieszczenia rozdzielnicy SN i nN\n1 x otwór fi 100 zaślepiony demontowalną przegrodą (kable agregatu)",
+        "drzwi_rozmiary": "standardowe",
+        "drzwi_ei": "EI 120 / standard",
+        "kraty_typ_ilosc": "1 szt. wkomponowana w skrzydło",
+        "wentylatory_nawiew": "0",
+        "wentylatory_wywiew": "0",
+        "konstrukcja_budynku": "żelbetowa z betonu C35/45",
+        "sciany_rei120_ilosc": "0",
+        "sciany_rei_klasa": "REI 120",
+        "dach_rei120": false,
+        "dach_rei_klasa": "REI 120",
+        "typ_dachu": "kopertowy",
+        "dodatkowe_punkty": []
+      },
+      "budynki": [
+        {
+          "id": "bld-1",
+          "ilosc_sztuk": "1",
+          "typ_budynku": "ZKSN",
+          "wymiary_dlugosc": "2.10",
+          "wymiary_szerokosc": "2.90",
+          "wymiary_wysokosc": "2.66",
+          "wymiary_wysokosc_typ": "zewnetrzna",
+          "przepusty_nn": "12",
+          "przepusty_nn_typ": "BWS 100",
+          "przepusty_sn": "2",
+          "przepusty_sn_typ": "BWS 150",
+          "przepusty_uziemienie": "3",
+          "przepusty_uziemienie_typ": "HEA",
+          "powloka_antygraffiti": true,
+          "kolor_obudowa": "RAL 1013",
+          "kolor_slusarka": "RAL 8014",
+          "kolor_dach": "RAL 8014",
+          "kolor_drzwi_kraty": "RAL 8014",
+          "drzwi_typ_ilosc": "1 x drzwi jednoskrzydłowe pełne EI 120 do komory transformatora\n1 x drzwi jednoskrzydłowe pełne do tablicy pomiarowej\n1 x drzwi dwuskrzydłowe z kratą wentylacyjną do pomieszczenia rozdzielnicy SN i nN\n1 x otwór fi 100 zaślepiony demontowalną przegrodą (kable agregatu)",
+          "drzwi_rozmiary": "standardowe",
+          "drzwi_ei": "EI 120 / standard",
+          "kraty_typ_ilosc": "1 szt. wkomponowana w skrzydło",
+          "wentylatory_nawiew": "0",
+          "wentylatory_wywiew": "0",
+          "konstrukcja_budynku": "żelbetowa z betonu C35/45",
+          "sciany_rei120_ilosc": "0",
+          "sciany_rei_klasa": "REI 120",
+          "dach_rei120": false,
+          "dach_rei_klasa": "REI 120",
+          "typ_dachu": "kopertowy",
+          "dodatkowe_punkty": []
+        }
+      ],
+      "rozdzielnica_sn": {
+        "id": "mv-1",
+        "ilosc_sztuk": "1",
+        "typ": "AirSet",
+        "typ_custom_opis": "Schneider Electric RM AirSet w układzie IIQ - 24kV, 630A, 20kA/1s",
+        "izolacja": "powietrzna",
+        "ilosc_pol": "4-polowa",
+        "pol_liniowe": "",
+        "pol_transformatorowe": "",
+        "pol_niestandardowe": "",
+        "parametry": "24 kV, 630 A, 20 kA/1s",
+        "pola": [
+          {
+            "id": "sn-pole-1",
+            "nazwa": "Pole liniowe",
+            "ilosc": "3",
+            "wyposazenie": "rozłącznik z uziemnikiem, napęd silnikowy 24 V DC, wskaźnik obecności napięcia, styki pomocnicze, przełączniki sterowania, wskaźniki przepływu prądu zwarciowego CPZ-4s"
+          },
+          {
+            "id": "sn-pole-2",
+            "nazwa": "Pole transformatorowe",
+            "ilosc": "1",
+            "wyposazenie": "rozłącznik z uziemnikiem i bezpiecznikami, napęd ręczny, wskaźnik obecności napięcia, styki pomocnicze"
+          }
+        ],
+        "dodatkowe_wyposazenie": [
+          "czujnik ciśnienia gazu ze stykiem",
+          "uzgadniacz faz"
+        ]
+      },
+      "rozdzielnice_sn": [
+        {
+          "id": "mv-1",
+          "ilosc_sztuk": "1",
+          "typ": "AirSet",
+          "typ_custom_opis": "Schneider Electric RM AirSet w układzie IIQ - 24kV, 630A, 20kA/1s",
+          "izolacja": "powietrzna",
+          "ilosc_pol": "4-polowa",
+          "pol_liniowe": "",
+          "pol_transformatorowe": "",
+          "pol_niestandardowe": "",
+          "parametry": "24 kV, 630 A, 20 kA/1s",
+          "pola": [
+            {
+              "id": "sn-pole-1",
+              "nazwa": "Pole liniowe",
+              "ilosc": "3",
+              "wyposazenie": "rozłącznik z uziemnikiem, napęd silnikowy 24 V DC, wskaźnik obecności napięcia, styki pomocnicze, przełączniki sterowania, wskaźniki przepływu prądu zwarciowego CPZ-4s"
+            },
+            {
+              "id": "sn-pole-2",
+              "nazwa": "Pole transformatorowe",
+              "ilosc": "1",
+              "wyposazenie": "rozłącznik z uziemnikiem i bezpiecznikami, napęd ręczny, wskaźnik obecności napięcia, styki pomocnicze"
+            }
+          ],
+          "dodatkowe_wyposazenie": [
+            "czujnik ciśnienia gazu ze stykiem",
+            "uzgadniacz faz"
+          ]
+        }
+      ],
+      "rozdzielnica_nn": {
+        "id": "lv-1",
+        "ilosc_sztuk": "1",
+        "ilosc_pol": "12",
+        "rozlacznik_zasilajacy": "1250A",
+        "rozlacznik_niestandardowy_opis": "SIRCO 1250A",
+        "typ_pola_odplywowego": "ARS2 400A",
+        "przydzial_630a": "",
+        "przydzial_400a": "",
+        "technologia_smart": true,
+        "custom_punkty": [],
+        "pola": [
+          {
+            "id": "nn-pole-1",
+            "nazwa": "Pole zasilające",
+            "parametry": "Rozłącznik: SIRCO 1250A",
+            "ilosc": "1"
+          },
+          {
+            "id": "nn-pole-2",
+            "nazwa": "Pola odpływowe (bez wkładek bezpiecznikowych)",
+            "parametry": "ARS2 400A",
+            "ilosc": "12"
+          },
+          {
+            "id": "nn-pole-4",
+            "nazwa": "Przekładniki prądowe",
+            "parametry": "wzorcowane do układu pomiarowego",
+            "ilosc": "1 kpl."
+          },
+          {
+            "id": "nn-pole-5",
+            "nazwa": "Zasilanie potrzeb własnych stacji",
+            "parametry": "standardowe (zabezpieczenie nadprądowe)",
+            "ilosc": "1"
+          }
+        ]
+      },
+      "rozdzielnice_nn": [
+        {
+          "id": "lv-1",
+          "ilosc_sztuk": "1",
+          "ilosc_pol": "12",
+          "rozlacznik_zasilajacy": "1250A",
+          "rozlacznik_niestandardowy_opis": "SIRCO 1250A",
+          "typ_pola_odplywowego": "ARS2 400A",
+          "przydzial_630a": "",
+          "przydzial_400a": "",
+          "technologia_smart": true,
+          "custom_punkty": [],
+          "pola": [
+            {
+              "id": "nn-pole-1",
+              "nazwa": "Pole zasilające",
+              "parametry": "Rozłącznik: SIRCO 1250A",
+              "ilosc": "1"
+            },
+            {
+              "id": "nn-pole-2",
+              "nazwa": "Pola odpływowe (bez wkładek bezpiecznikowych)",
+              "parametry": "ARS2 400A",
+              "ilosc": "12"
+            },
+            {
+              "id": "nn-pole-4",
+              "nazwa": "Przekładniki prądowe",
+              "parametry": "wzorcowane do układu pomiarowego",
+              "ilosc": "1 kpl."
+            },
+            {
+              "id": "nn-pole-5",
+              "nazwa": "Zasilanie potrzeb własnych stacji",
+              "parametry": "standardowe (zabezpieczenie nadprądowe)",
+              "ilosc": "1"
+            }
+          ]
+        }
+      ],
+      "telemechanika": {
+        "wlaczone": true,
+        "wariant": "Szafa telemechaniki - ze sterownikiem",
+        "sterownik": "Szafa telemechaniki - ze sterownikiem",
+        "sensory": ""
+      },
+      "potrzeby_wlasne": {
+        "wlaczone": false,
+        "opis": "Rozdzielnica potrzeb własnych wraz z transformatorem potrzeb własnych"
+      },
+      "polaczenia_kablowe": {
+        "most_sn": "Most kablowy SN pomiędzy transformatorem a rozdzielnicą SN – kabel 3 x YHAKXS 1 x 70mm² wraz z głowicami",
+        "most_nn": "Most kablowy nN pomiędzy transformatorem a rozdzielnicą nN – kabel 4 x 2 x YKXS 1 x 240mm²",
+        "inne": "Zasilanie potrzeb własnych stacji\nMaszt + antena zewnętrzna"
+      },
+      "dodatkowe_elementy": {
+        "items": [
+          {
+            "id": "ext-legacy-1",
+            "tekst": "Dostawa stacji na plac budowy"
+          },
+          {
+            "id": "ext-legacy-2",
+            "tekst": "Podkładki antywibracyjne pod transformator (1 kpl.)"
+          },
+          {
+            "id": "ext-legacy-3",
+            "tekst": "Szafa telemechaniki, sensory prądowe i napięciowe"
+          },
+          {
+            "id": "ext-legacy-4",
+            "tekst": "Uzgadniacz faz do rozdzielnicy SN"
+          },
+          {
+            "id": "ext-legacy-5",
+            "tekst": "Przepusty systemowe i wkłady uszczelniające"
+          }
+        ],
+        "selected": [
+          "Dostawa stacji na plac budowy",
+          "Podkładki antywibracyjne pod transformator (1 kpl.)",
+          "Szafa telemechaniki, sensory prądowe i napięciowe",
+          "Uzgadniacz faz do rozdzielnicy SN",
+          "Przepusty systemowe i wkłady uszczelniające"
+        ],
+        "custom": ""
+      },
+      "dostawa_nie_obejmuje": {
+        "items": [
+          {
+            "id": "exc-legacy-1",
+            "tekst": "Dostawy i montażu transformatora"
+          },
+          {
+            "id": "exc-legacy-2",
+            "tekst": "Przygotowania wykopu, rozładunku stacji i posadowienia w wykopie"
+          },
+          {
+            "id": "exc-legacy-3",
+            "tekst": "Wyprowadzenia i podłączenia kabli zewnętrznych SN i nN"
+          },
+          {
+            "id": "exc-legacy-4",
+            "tekst": "Wykonania otoku uziemiającego"
+          }
+        ],
+        "selected": [
+          "Dostawy i montażu transformatora",
+          "Przygotowania wykopu, rozładunku stacji i posadowienia w wykopie",
+          "Wyprowadzenia i podłączenia kabli zewnętrznych SN i nN",
+          "Wykonania otoku uziemiającego"
+        ],
+        "custom": ""
+      },
+      "cena": {
+        "cena_netto": "0",
+        "cena_brutto": "0",
+        "waluta": "PLN"
+      },
+      "pomin_budynek_stacji": false,
+      "pomin_rozdzielnice_SN": false,
+      "pomin_rozdzielnice_NN": false,
+      "pomin_telemechanike": false,
+      "pomin_polaczenia_kablowe": false,
+      "pomin_tablice_licznikowa": false
+    },
+    "offerDefaults": {
+      "tytul_oferty": "OFERTA DO ZAKUPU",
+      "dot_tekst": "Dot. dostawy stacji transformatorowej",
+      "wstep_tekst": "",
+      "cena_netto_etykieta": "",
+      "termin_dostawy": "12 tygodni od zamówienia i zatwierdzenia rysunków",
+      "warunki_dostawy": "na miejsce wskazane przez Zamawiającego (DAP)",
+      "warunki_gwarancji": "36 miesięcy",
+      "warunki_platnosci": "przelew 30 dni",
+      "waznosc_oferty": "30 dni",
+      "uwagi_handlowe": "",
+      "pokaz_autoryzacje": true,
+      "osoba_zatwierdzajaca": "Barbara Baprawska",
+      "osoba_zatwierdzajaca_stanowisko": "Specjalista ds. Ofertowania",
+      "osoba_zatwierdzajaca_telefon": "tel. (22) 543 72 31; kom. 602 511 977",
+      "osoba_zatwierdzajaca_email": "bbaprawska@grupaenco.pl",
+      "pokaz_przygotowal": true,
+      "osoba_przygotowujaca": "Aleksander Loghmari",
+      "osoba_przygotowujaca_stanowisko": "",
+      "osoba_przygotowujaca_telefon": "tel. (22) 543 72 25; kom. 512 346 797",
+      "osoba_przygotowujaca_email": "dh@grupaenco.pl"
+    },
+    "documentConfig": {
+      "stationSectionOrder": [
+        "building",
+        "sn",
+        "nn",
+        "metering",
+        "auxpower",
+        "tele",
+        "cables",
+        "extras",
+        "exclusions",
+        "price"
+      ],
+      "closingSectionOrder": [
+        "summary",
+        "commercial_terms",
+        "authorization"
+      ],
+      "headings": {
+        "buildingTitle": "OBUDOWA / BUDYNEK STACJI",
+        "buildingMultiTitle": "OBUDOWY / BUDYNKI STACJI",
+        "snTitle": "ROZDZIELNICA SN",
+        "snMultiTitle": "ROZDZIELNICE SN",
+        "snExtrasTitle": "Pozostałe elementy wyposażenia SN",
+        "nnTitle": "ROZDZIELNICA nN",
+        "nnMultiTitle": "ROZDZIELNICE nN",
+        "meteringTitle": "TABLICA LICZNIKOWA / POMIAR",
+        "auxpowerTitle": "ROZDZIELNICA POTRZEB WŁASNYCH + TRANSFORMATOR POTRZEB WŁASNYCH",
+        "teleTitle": "TELEMECHANIKA I TELEMETRIA",
+        "cablesTitle": "MOSTY I POŁĄCZENIA KABLOWE",
+        "extrasTitle": "DOSTAWA OBEJMUJE",
+        "exclusionsTitle": "DOSTAWA NIE OBEJMUJE",
+        "summaryHeading": "ZESTAWIENIE OFERTOWE POZYCJI I WARTOŚCI",
+        "commercialTermsHeading": "OGÓLNE WARUNKI HANDLOWE",
+        "authorizationHeading": "Ofertę autoryzował",
+        "preparerHeading": "Ofertę przygotował"
+      },
+      "staticTexts": {
+        "headerDocType": "OFERTA HANDLOWA",
+        "coverBuyerLabel": "DLA / ZAMAWIAJĄCY",
+        "coverSubjectLabel": "PRZEDMIOT OFERTY",
+        "offerTitleDefault": "OFERTA DO ZAKUPU",
+        "introTextDefault": "",
+        "buildingFoundationLabel": "Fundament",
+        "buildingFoundationText": "monolityczny z wydzieloną misą olejową i systemem przepustów",
+        "showBuildingFoundation": true,
+        "buildingInternalInstText": "Wewnętrzna instalacja uziemiająca i oświetleniowa",
+        "showBuildingInternalInst": true,
+        "buildingAntigraffitiText": "Powłoka antygraffiti na elewacji zewnętrznej w standardzie",
+        "buildingConduitsHeading": "Przepusty kablowe",
+        "buildingRalHeading": "Kolorystyka RAL",
+        "buildingDoorsHeading": "Stolarka drzwiowa i kratki wentylacyjne",
+        "meteringDefaultText": "Zintegrowana tablica licznikowa uchylna z listwą kontrolno-pomiarową (SKa), przygotowana fabrycznie pod montaż układów pomiarowych ZE.",
+        "commercialClosingNote": "Mamy nadzieję, że przedstawiona oferta spełni Państwa wymagania techniczne i handlowe. Z przyjemnością odpowiemy na dodatkowe pytania.",
+        "authStampLabel": "Dokument elektroniczny ENCO",
+        "authSignatureLabel": "Podpis i pieczątka",
+        "itemPriceLabelDefault": "Cena pozycji netto:",
+        "totalsNettoLabelDefault": "ŁĄCZNA WARTOŚĆ OFERTY NETTO:",
+        "totalsMultiNettoLabelDefault": "ŁĄCZNA WARTOŚĆ NETTO CAŁOŚCI OFEROWANYCH URZĄDZEŃ:"
+      },
+      "footer": {
+        "companyName": "ENCO Sp. z o.o.",
+        "shortName": "ENCO",
+        "address": "ul. Postępu 13, 02-676 Warszawa",
+        "nip": "5260208154",
+        "regon": "001386579",
+        "phone": "+48 22 543 72 00",
+        "email": "enco@grupaenco.pl",
+        "website": "www.grupaenco.pl",
+        "pageLabel": "Strona"
+      }
+    },
+    "updatedAt": "2026-12-09T07:30:18.905Z"
   }
 }

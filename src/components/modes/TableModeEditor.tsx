@@ -127,7 +127,7 @@ export default function TableModeEditor({
   const [expandedIds, setExpandedIds] = React.useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery] = React.useState('');
   const [typeFilter, setTypeFilter] = React.useState<
-    'ALL' | 'NZ' | 'BEK' | 'KOMPONENTY' | 'OTHER'
+    'ALL' | 'NZ' | 'BEK' | 'ZKSN' | 'KOMPONENTY' | 'OTHER'
   >('ALL');
   const [pendingTypeSwitch, setPendingTypeSwitch] = React.useState<{
     station: StationItem;
@@ -160,12 +160,20 @@ export default function TableModeEditor({
     const currentUpper = String(primaryBuilding?.typ_budynku || '').trim().toUpperCase();
     const targetUpper = String(val || '').trim().toUpperCase();
     const fromType: PatternStationType | null =
-      currentUpper === 'NZ' || currentUpper === 'BEK'
-        ? (currentUpper as PatternStationType)
+      currentUpper === 'BEK'
+        ? 'BEK'
+        : currentUpper === 'ZKSN'
+        ? 'ZKSN'
+        : currentUpper === 'NZ'
+        ? 'NZ'
         : null;
     const toType: PatternStationType | null =
-      targetUpper === 'NZ' || targetUpper === 'BEK'
-        ? (targetUpper as PatternStationType)
+      targetUpper === 'BEK'
+        ? 'BEK'
+        : targetUpper === 'ZKSN'
+        ? 'ZKSN'
+        : targetUpper === 'NZ'
+        ? 'NZ'
         : null;
 
     if (fromType && toType && fromType !== toType) {
@@ -188,7 +196,13 @@ export default function TableModeEditor({
       return {
         ...withStationBuildings(prev, nextBlds),
         offer_type:
-          targetUpper === 'BEK' ? 'stacja_bek' : isComp ? 'komponenty' : 'stacja_nz',
+          targetUpper === 'BEK'
+            ? 'stacja_bek'
+            : targetUpper === 'ZKSN'
+            ? 'zksn'
+            : isComp
+            ? 'komponenty'
+            : 'stacja_nz',
         pomin_budynek_stacji: isComp,
       };
     });
@@ -208,7 +222,13 @@ export default function TableModeEditor({
       stations: nextStations,
     });
     const typeLabel =
-      type === 'stacja_bek' ? 'BEK' : type === 'stacja_nz' ? 'NZ' : 'komponenty';
+      type === 'zksn'
+        ? 'ZKSN'
+        : type === 'stacja_bek'
+        ? 'BEK'
+        : type === 'stacja_nz'
+        ? 'NZ'
+        : 'komponenty';
     toast(
       type === 'komponenty'
         ? `Dodano nową pozycję: ${newSt.post_temat}`
@@ -272,10 +292,11 @@ export default function TableModeEditor({
 
       if (typeFilter === 'NZ' && bTypeUpper !== 'NZ') return false;
       if (typeFilter === 'BEK' && bTypeUpper !== 'BEK') return false;
+      if (typeFilter === 'ZKSN' && bTypeUpper !== 'ZKSN') return false;
       if (typeFilter === 'KOMPONENTY' && !isComp) return false;
       if (
         typeFilter === 'OTHER' &&
-        (bTypeUpper === 'NZ' || bTypeUpper === 'BEK' || isComp)
+        (bTypeUpper === 'NZ' || bTypeUpper === 'BEK' || bTypeUpper === 'ZKSN' || isComp)
       ) {
         return false;
       }
@@ -360,6 +381,15 @@ export default function TableModeEditor({
             >
               <Plus className="h-3.5 w-3.5 text-[#004a99]" />
               <span>Dodaj stację BEK</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleAddStation('zksn')}
+              title="Dodaj ZKSN (Złącze SN) na bazie aktualnego wzoru ZKSN"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap"
+            >
+              <Plus className="h-3.5 w-3.5 text-teal-700" />
+              <span>Dodaj ZKSN (Złącze SN)</span>
             </button>
             <button
               type="button"
@@ -518,7 +548,7 @@ export default function TableModeEditor({
               value={typeFilter}
               onChange={(e) =>
                 setTypeFilter(
-                  e.target.value as 'ALL' | 'NZ' | 'BEK' | 'KOMPONENTY' | 'OTHER'
+                  e.target.value as 'ALL' | 'NZ' | 'BEK' | 'ZKSN' | 'KOMPONENTY' | 'OTHER'
                 )
               }
               className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 focus:border-[#004a99] focus:outline-none"
@@ -526,6 +556,7 @@ export default function TableModeEditor({
               <option value="ALL">Wszystkie typy</option>
               <option value="NZ">Tylko NZ</option>
               <option value="BEK">Tylko BEK</option>
+              <option value="ZKSN">Tylko ZKSN</option>
               <option value="KOMPONENTY">Komponenty</option>
               <option value="OTHER">Inne obudowy</option>
             </select>
@@ -689,6 +720,8 @@ export default function TableModeEditor({
                                 className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold ${
                                   typeTag === 'BEK'
                                     ? 'bg-indigo-50 text-indigo-700'
+                                    : typeTag === 'ZKSN'
+                                    ? 'bg-teal-50 text-teal-800'
                                     : typeTag === 'KOMPONENTY'
                                     ? 'bg-slate-100 text-slate-700'
                                     : 'bg-blue-50 text-[#004a99]'
@@ -1479,7 +1512,8 @@ export default function TableModeEditor({
               pendingTypeSwitch.station,
               pendingTypeSwitch.toType,
               patterns,
-              pendingTypeSwitch.stationIndex
+              pendingTypeSwitch.stationIndex,
+              pendingTypeSwitch.rawTargetValue
             );
             const nextStations = stations.map((s) => (s.id === targetId ? nextStation : s));
             const filteredBlocks = (offer.documentState?.blocks || []).filter(

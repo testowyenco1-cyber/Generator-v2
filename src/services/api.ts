@@ -67,6 +67,15 @@ export async function fetchOffers(): Promise<UnifiedOffer[]> {
     for (const blk of staleBuildingListBlocks) {
       current = refreshBlockFromUpstream(current, blk.id);
     }
+    const staleBuildingHeadingBlocks = current.documentState.blocks.filter(
+      (b) =>
+        !b.isManuallyEdited &&
+        /:building(?::\d+)?:heading$/.test(b.sourceKey || '') &&
+        /\((?:\d+×\s*)?(?:NZ|BEK)(?:\s*·\s*\d+\s*szt\.)?\)$/i.test(String(b.title || '').trim())
+    );
+    for (const blk of staleBuildingHeadingBlocks) {
+      current = refreshBlockFromUpstream(current, blk.id);
+    }
     return current;
   });
 }
