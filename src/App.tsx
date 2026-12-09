@@ -796,7 +796,12 @@ function AppWorkspace() {
   };
 
   const handleCreateOfferFromFavorite = (favorite: StationFavorite) => {
-    const offerType = favorite.stationType === 'BEK' ? 'stacja_bek' : 'stacja_nz';
+    const offerType =
+      favorite.stationType === 'ZKSN'
+        ? 'zksn'
+        : favorite.stationType === 'BEK'
+        ? 'stacja_bek'
+        : 'stacja_nz';
     handleCreateOffer(offerType, undefined, favorite.id);
   };
 

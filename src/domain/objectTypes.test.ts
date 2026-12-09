@@ -29,6 +29,12 @@ import { Packer } from 'docx';
 import { generateDocumentBlocksFromOffer } from './documentGenerator';
 import { buildDocxDocument } from '../exporters/docxExporter';
 import { buildOfferPdf } from '../exporters/pdfExporter';
+import {
+  instantiateStationFromFavorite,
+  resolveStationFavoriteGroup,
+  sanitizeStationForFavorite,
+  sortFavoritesList,
+} from './favorites';
 
 test('ZKSN is recognized as an independent object type with its own ZKSN pattern key', () => {
   assert.equal(isZksnType('zksn'), true);
@@ -174,4 +180,53 @@ test('switchStationTypeOnly preserves ZKSN offer_type and building type', () => 
   const switchedToZksn = switchStationTypeOnly(base, 'ZKSN');
   assert.equal(switchedToZksn.offer_type, 'zksn');
   assert.equal(switchedToZksn.budynek.typ_budynku, 'ZKSN');
+});
+
+test('buildOfferFromPattern("zksn") temporarily uses NZ pattern when patterns.ZKSN is missing while keeping ZKSN identity', () => {
+  const nzPattern = createFactoryPatternRecord('NZ');
+  nzPattern.documentConfig.headings.snTitle = 'ROZDZIELNICA SN TYMCZASOWA BAZA NZ';
+  nzPattern.offerDefaults.termin_dostawy = '8 tygodni (baza NZ)';
+  const partialStore = {
+    NZ: nzPattern,
+    BEK: createFactoryPatternRecord('BEK'),
+  } as any;
+
+  const offer = buildOfferFromPattern('zksn', partialStore, 'L. Dz. 610/12/26');
+  assert.equal(offer.offer_type, 'zksn');
+  assert.equal(offer.stations[0].offer_type, 'zksn');
+  assert.equal(offer.stations[0].budynek.typ_budynku, 'ZKSN');
+  assert.equal(offer.stations[0].post_temat, 'ZKSN-1');
+  assert.equal(offer.termin_dostawy, '8 tygodni (baza NZ)');
+  assert.equal(offer.documentConfig?.headings.snTitle, 'ROZDZIELNICA SN TYMCZASOWA BAZA NZ');
+});
+
+test('favorites preserve ZKSN identity independently of NZ and BEK', () => {
+  const zksnStation = createDefaultStation('zksn', 0, 'ZKSN-1');
+  assert.equal(resolveStationFavoriteGroup(zksnStation), 'ZKSN');
+
+  const sanitized = sanitizeStationForFavorite(zksnStation, 'ZKSN');
+  assert.equal(sanitized.offer_type, 'zksn');
+  assert.equal(sanitized.budynek.typ_budynku, 'ZKSN');
+
+  const favZksn = {
+    id: 'fav-zksn-1',
+    name: 'ZKSN Standard',
+    stationType: 'ZKSN' as const,
+    isDefault: false,
+    station: sanitized,
+  };
+  const instantiated = instantiateStationFromFavorite(favZksn, 2);
+  assert.equal(instantiated.offer_type, 'zksn');
+  assert.equal(instantiated.budynek.typ_budynku, 'ZKSN');
+  assert.equal(instantiated.post_temat, 'ZKSN-3');
+
+  const sorted = sortFavoritesList([
+    favZksn,
+    { id: 'fav-bek', name: 'BEK 1', stationType: 'BEK', isDefault: false, station: createDefaultStation('stacja_bek') },
+    { id: 'fav-nz', name: 'NZ 1', stationType: 'NZ', isDefault: false, station: createDefaultStation('stacja_nz') },
+  ]);
+  assert.deepEqual(
+    sorted.map((f) => f.stationType),
+    ['NZ', 'BEK', 'ZKSN']
+  );
 });

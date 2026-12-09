@@ -597,6 +597,18 @@ function regenerateNestedUnitIds(station: StationItem): StationItem {
   return clone;
 }
 
+function resolveEffectivePatternRecord(
+  patternKey: PatternStationType | null,
+  patterns: StationPatternsStore | null | undefined
+): StationPatternRecord | null {
+  if (!patternKey || !patterns) return null;
+  if (patterns[patternKey]) return patterns[patternKey];
+  if (patternKey === 'ZKSN' && patterns.NZ) {
+    return patterns.NZ;
+  }
+  return null;
+}
+
 export function buildStationFromPattern(
   type: StationTemplateType,
   patterns: StationPatternsStore | null | undefined,
@@ -604,11 +616,11 @@ export function buildStationFromPattern(
   postTemat?: string
 ): StationItem {
   const patternKey = resolvePatternType(type);
-  if (!patternKey || !patterns?.[patternKey]) {
+  const pattern = resolveEffectivePatternRecord(patternKey, patterns);
+  if (!patternKey || !pattern) {
     return createDefaultStation(type, index, postTemat);
   }
 
-  const pattern = patterns[patternKey];
   const baseStation = regenerateNestedUnitIds(
     normalizeStationItem(pattern.stationDefaults, null, index)
   );
@@ -621,9 +633,12 @@ export function buildStationFromPattern(
   const resolvedBuildingType = isZksn ? 'ZKSN' : patternKey;
   const defaultPrefix = isZksn ? 'ZKSN' : patternKey === 'BEK' ? 'STACJA BEK' : 'POST NZ';
   const rawBasePost = (pattern.stationDefaults.post_temat || '').trim();
+  const isGenericRawPost = /^(POST\s+NZ-\d+|STACJA\s+BEK-\d+|ZKSN-\d+)$/i.test(rawBasePost);
   const resolvedPostTemat =
     postTemat?.trim() ||
-    (index === 0 && rawBasePost ? rawBasePost : `${defaultPrefix}-${index + 1}`);
+    (index === 0 && rawBasePost && !(isZksn && isGenericRawPost)
+      ? rawBasePost
+      : `${defaultPrefix}-${index + 1}`);
 
   return {
     ...baseStation,
@@ -649,11 +664,11 @@ export function buildOfferFromPattern(
   overrideInitialStation?: StationItem | null
 ): UnifiedOffer {
   const patternKey = resolvePatternType(type);
-  if (!patternKey || !patterns?.[patternKey]) {
+  const pattern = resolveEffectivePatternRecord(patternKey, patterns);
+  if (!patternKey || !pattern) {
     return createDefaultUnifiedOffer(type, lastOfferNumber, null, overrideInitialStation);
   }
 
-  const pattern = patterns[patternKey];
   const baseOffer = createDefaultUnifiedOffer(
     type,
     lastOfferNumber,

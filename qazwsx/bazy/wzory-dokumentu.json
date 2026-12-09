@@ -1076,7 +1076,7 @@
       },
       "pomin_budynek_stacji": false,
       "pomin_rozdzielnice_SN": false,
-      "pomin_rozdzielnice_NN": false,
+      "pomin_rozdzielnice_NN": true,
       "pomin_telemechanike": false,
       "pomin_polaczenia_kablowe": false,
       "pomin_tablice_licznikowa": false
@@ -1175,6 +1175,6 @@
         "pageLabel": "Strona"
       }
     },
-    "updatedAt": "2026-12-09T07:30:18.905Z"
+    "updatedAt": "2026-12-09T08:12:06.986Z"
   }
 }

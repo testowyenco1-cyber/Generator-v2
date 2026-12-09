@@ -390,7 +390,7 @@ export function sanitizeFavoriteRecord(raw: unknown): StationFavorite | null {
 
   const rawType = typeof src.stationType === 'string' ? src.stationType.trim().toUpperCase() : '';
   const stationType: FavoriteStationType =
-    rawType === 'BEK' || rawType === 'NZ'
+    rawType === 'BEK' || rawType === 'NZ' || rawType === 'ZKSN'
       ? (rawType as FavoriteStationType)
       : resolveStationFavoriteGroup(rawStation as any);
 
@@ -417,7 +417,7 @@ export function sanitizeFavoriteRecord(raw: unknown): StationFavorite | null {
 
 export function normalizeFavoritesCollection(rawList: unknown[]): StationFavorite[] {
   const seenIds = new Set<string>();
-  const defaultSeen: Record<FavoriteStationType, boolean> = { NZ: false, BEK: false };
+  const defaultSeen: Record<FavoriteStationType, boolean> = { NZ: false, BEK: false, ZKSN: false };
   const cleaned: StationFavorite[] = [];
 
   for (const item of rawList) {
@@ -509,7 +509,7 @@ export function patchFavoriteRecord(
   const rawType =
     typeof patch.stationType === 'string' ? patch.stationType.trim().toUpperCase() : '';
   const nextType: FavoriteStationType =
-    rawType === 'BEK' || rawType === 'NZ'
+    rawType === 'BEK' || rawType === 'NZ' || rawType === 'ZKSN'
       ? (rawType as FavoriteStationType)
       : existing.stationType;
 
@@ -693,8 +693,8 @@ export function getStorageInfo(paths: StoragePaths): StorageInfoResponse {
       inspectFileEntry(
         paths,
         'favorites',
-        'Ulubione konfiguracje stacji (NZ / BEK)',
-        'Zapisane predefiniowane zestawy techniczne stacji NZ i BEK do wstawiania do ofert.',
+        'Ulubione konfiguracje stacji (NZ / BEK / ZKSN)',
+        'Zapisane predefiniowane zestawy techniczne stacji NZ, BEK i ZKSN do wstawiania do ofert.',
         paths.favoritesFile,
         favorites.length
       ),

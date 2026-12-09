@@ -183,16 +183,33 @@ test('favorites CRUD persists in /data/bazy/ulubione.json and keeps NZ & BEK def
     assert.equal(patched?.favorite.name, 'BEK – rozbudowana NN');
     assert.equal(patched?.favorite.station.budynek.wymiary_dlugosc, '3.20');
 
+    const zksnA = createDefaultStation('zksn', 0, 'ZKSN-1');
+    const resZksn = upsertFavoriteRecord(paths, {
+      id: 'fav-zksn-a',
+      name: 'ZKSN – standardowe 4-polowe',
+      stationType: 'ZKSN',
+      isDefault: true,
+      station: zksnA,
+    });
+    assert.equal(resolveDefaultFavorite(resZksn.favorites, 'ZKSN')?.id, 'fav-zksn-a');
+    assert.equal(resolveDefaultFavorite(resZksn.favorites, 'NZ')?.id, 'fav-nz-b');
+    assert.equal(resolveDefaultFavorite(resZksn.favorites, 'BEK')?.id, 'fav-bek-a');
+
     // Re-read directly from disk to verify durable storage
     const onDisk = readFavorites(paths);
-    assert.equal(onDisk.length, 3);
+    assert.equal(onDisk.length, 4);
     assert.equal(onDisk.find((f) => f.id === 'fav-bek-a')?.name, 'BEK – rozbudowana NN');
+    const diskZksn = onDisk.find((f) => f.id === 'fav-zksn-a');
+    assert.equal(diskZksn?.stationType, 'ZKSN');
+    assert.equal(diskZksn?.station.offer_type, 'zksn');
+    assert.equal(diskZksn?.station.budynek.typ_budynku, 'ZKSN');
 
-    // Delete fav-nz-b
+    // Delete fav-nz-b (keeps ZKSN and BEK defaults intact)
     const afterDelete = deleteFavoriteRecord(paths, 'fav-nz-b');
-    assert.equal(afterDelete?.length, 2);
+    assert.equal(afterDelete?.length, 3);
     assert.equal(resolveDefaultFavorite(afterDelete, 'NZ'), null);
     assert.equal(resolveDefaultFavorite(afterDelete, 'BEK')?.id, 'fav-bek-a');
+    assert.equal(resolveDefaultFavorite(afterDelete, 'ZKSN')?.id, 'fav-zksn-a');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

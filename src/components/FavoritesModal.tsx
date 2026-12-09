@@ -150,9 +150,18 @@ export default function FavoritesModal({
     () => favorites.filter((f) => f.stationType === 'BEK'),
     [favorites]
   );
+  const zksnFavorites = useMemo(
+    () => favorites.filter((f) => f.stationType === 'ZKSN'),
+    [favorites]
+  );
 
   const visibleGroupFavorites = useMemo(() => {
-    const groupList = activeGroupTab === 'BEK' ? bekFavorites : nzFavorites;
+    const groupList =
+      activeGroupTab === 'BEK'
+        ? bekFavorites
+        : activeGroupTab === 'ZKSN'
+        ? zksnFavorites
+        : nzFavorites;
     const q = searchQuery.trim().toLowerCase();
     if (!q) return groupList;
     return groupList.filter((f) => {
@@ -166,7 +175,7 @@ export default function FavoritesModal({
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [activeGroupTab, nzFavorites, bekFavorites, searchQuery]);
+  }, [activeGroupTab, nzFavorites, bekFavorites, zksnFavorites, searchQuery]);
 
   const handleConfirmSaveNew = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -299,7 +308,7 @@ export default function FavoritesModal({
             <Star className="h-5 w-5 shrink-0 text-[#004a99]" />
             <div className="min-w-0">
               <h2 id="favorites-modal-title" className="text-base font-bold text-slate-900">
-                Ulubione konfiguracje stacji (NZ / BEK)
+                Ulubione konfiguracje stacji (NZ / BEK / ZKSN)
               </h2>
               <p className="text-xs text-slate-500">
                 Wzorce stacji zapisywane trwale na serwerze w folderze{' '}
@@ -352,8 +361,8 @@ export default function FavoritesModal({
             </div>
 
             <div className="text-[11px] text-slate-600">
-              Ulubione to gotowe wzorce pozycji do szybkiego wstawienia. Domyślne wzory dokumentów NZ/BEK ustawisz w{' '}
-              <strong className="text-slate-800">Konfiguratorze wzoru (NZ / BEK)</strong>.
+              Ulubione to gotowe wzorce pozycji do szybkiego wstawienia. Domyślne wzory dokumentów NZ/BEK/ZKSN ustawisz w{' '}
+              <strong className="text-slate-800">Konfiguratorze wzoru (NZ / BEK / ZKSN)</strong>.
             </div>
           </div>
         )}
@@ -385,12 +394,12 @@ export default function FavoritesModal({
                 </div>
               )}
 
-              {/* Group selection: NZ vs BEK */}
+              {/* Group selection: NZ vs BEK vs ZKSN */}
               <div>
                 <span className="mb-1.5 block text-xs font-semibold text-slate-700">
-                  Grupa stacji (rozdzielenie konfiguracji NZ i BEK)
+                  Grupa obiektu (rozdzielenie konfiguracji NZ, BEK i ZKSN)
                 </span>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <button
                     type="button"
                     onClick={() => setSaveType('NZ')}
@@ -438,6 +447,30 @@ export default function FavoritesModal({
                       </p>
                     </div>
                   </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSaveType('ZKSN')}
+                    className={`flex items-start gap-3 rounded-lg border p-3.5 text-left transition-colors ${
+                      saveType === 'ZKSN'
+                        ? 'border-[#004a99] bg-blue-50/60'
+                        : 'border-slate-200 bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="fav-station-type"
+                      checked={saveType === 'ZKSN'}
+                      onChange={() => setSaveType('ZKSN')}
+                      className="mt-0.5 h-4 w-4 text-[#004a99]"
+                    />
+                    <div>
+                      <div className="text-sm font-bold text-slate-900">ZKSN (Złącze SN)</div>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        Zapisz w grupie gotowych presetów ZKSN.
+                      </p>
+                    </div>
+                  </button>
                 </div>
               </div>
 
@@ -460,6 +493,8 @@ export default function FavoritesModal({
                     placeholder={
                       saveType === 'BEK'
                         ? 'np. BEK – rozbudowana NN'
+                        : saveType === 'ZKSN'
+                        ? 'np. ZKSN – 4-polowe'
                         : 'np. NZ210/240 – standardowa'
                     }
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#004a99] focus:outline-none"
@@ -478,7 +513,13 @@ export default function FavoritesModal({
                     type="text"
                     value={saveStationTitle}
                     onChange={(e) => setSaveStationTitle(e.target.value)}
-                    placeholder={saveType === 'BEK' ? 'STACJA BEK-1' : 'POST NZ-1'}
+                    placeholder={
+                      saveType === 'BEK'
+                        ? 'STACJA BEK-1'
+                        : saveType === 'ZKSN'
+                        ? 'ZKSN-1'
+                        : 'POST NZ-1'
+                    }
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#004a99] focus:outline-none"
                   />
                 </div>
@@ -606,6 +647,7 @@ export default function FavoritesModal({
                     >
                       <option value="NZ">Stacja NZ</option>
                       <option value="BEK">Stacja BEK</option>
+                      <option value="ZKSN">ZKSN (Złącze SN)</option>
                     </select>
                   </div>
                 </div>
@@ -816,12 +858,12 @@ export default function FavoritesModal({
           </div>
         )}
 
-        {/* VIEW 3: MANAGE NZ & BEK FAVORITES LIST */}
+        {/* VIEW 3: MANAGE NZ, BEK & ZKSN FAVORITES LIST */}
         {!editingFavorite && mode === 'manage' && (
           <div className="flex flex-1 flex-col overflow-hidden">
             {/* Group tabs + Search */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-6 py-3">
-              <div className="inline-flex items-center gap-1.5" role="tablist" aria-label="Grupy stacji NZ i BEK">
+              <div className="inline-flex items-center gap-1.5" role="tablist" aria-label="Grupy obiektów NZ, BEK i ZKSN">
                 <button
                   type="button"
                   role="tab"
@@ -864,6 +906,28 @@ export default function FavoritesModal({
                     }`}
                   >
                     {bekFavorites.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeGroupTab === 'ZKSN'}
+                  onClick={() => setActiveGroupTab('ZKSN')}
+                  className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                    activeGroupTab === 'ZKSN'
+                      ? 'border-[#004a99] bg-[#004a99] text-white'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <span>ZKSN</span>
+                  <span
+                    className={`rounded px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
+                      activeGroupTab === 'ZKSN'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {zksnFavorites.length}
                   </span>
                 </button>
               </div>

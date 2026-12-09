@@ -27,16 +27,21 @@ export function resolveStationFavoriteGroup(
   if (!stationOrType) return 'NZ';
   if (typeof stationOrType === 'string') {
     const norm = stationOrType.toLowerCase();
+    if (norm.includes('zksn')) return 'ZKSN';
     return norm.includes('bek') ? 'BEK' : 'NZ';
   }
   const buildingType = String(stationOrType.budynek?.typ_budynku || '').toLowerCase();
   if (buildingType === 'bek') {
     return 'BEK';
   }
-  if (buildingType === 'nz' || buildingType === 'zksn' || buildingType === 'obudowa') {
+  if (buildingType === 'zksn') {
+    return 'ZKSN';
+  }
+  if (buildingType === 'nz' || buildingType === 'obudowa') {
     return 'NZ';
   }
   const offerType = String(stationOrType.offer_type || '').toLowerCase();
+  if (offerType.includes('zksn')) return 'ZKSN';
   return offerType.includes('bek') ? 'BEK' : 'NZ';
 }
 
@@ -47,16 +52,19 @@ export function resolveFavoriteGroupForOfferType(
   if (norm.includes('komponenty') || norm.includes('komp')) {
     return null;
   }
+  if (norm.includes('zksn')) return 'ZKSN';
   return norm.includes('bek') ? 'BEK' : 'NZ';
 }
 
 export function getFavoriteGroupLabel(group: FavoriteStationType): string {
-  return group === 'BEK' ? 'Stacje BEK' : 'Stacje NZ';
+  if (group === 'BEK') return 'Stacje BEK';
+  if (group === 'ZKSN') return 'ZKSN (Złącze SN)';
+  return 'Stacje NZ';
 }
 
 /**
  * Normalizes a StationItem before saving inside a favorite record,
- * guaranteeing complete, deep-cloned configuration aligned with NZ or BEK.
+ * guaranteeing complete, deep-cloned configuration aligned with NZ, BEK, or ZKSN.
  */
 export function sanitizeStationForFavorite(
   station: StationItem,
@@ -64,7 +72,7 @@ export function sanitizeStationForFavorite(
 ): StationItem {
   const cloned = JSON.parse(JSON.stringify(station || {}));
   const canonicalOfferType: StationTemplateType =
-    targetGroup === 'BEK' ? 'stacja_bek' : 'stacja_nz';
+    targetGroup === 'BEK' ? 'stacja_bek' : targetGroup === 'ZKSN' ? 'zksn' : 'stacja_nz';
   const normalized = normalizeStationItem(
     {
       ...cloned,
@@ -78,7 +86,9 @@ export function sanitizeStationForFavorite(
   const alignedBuildings = (normalized.budynki || [normalized.budynek]).map((b, idx) => {
     let nextTyp = b.typ_budynku;
     if (idx === 0) {
-      if (targetGroup === 'BEK' && currentBldType !== 'BEK' && currentBldType !== 'ZKSN') {
+      if (targetGroup === 'ZKSN') {
+        nextTyp = 'ZKSN';
+      } else if (targetGroup === 'BEK' && currentBldType !== 'BEK') {
         nextTyp = 'BEK';
       } else if (
         targetGroup === 'NZ' &&
@@ -169,7 +179,7 @@ export function deepCloneStationWithFreshIds(
   return {
     ...normalized,
     id: overrides?.preserveId || makeId('stacja'),
-    offer_type: group === 'BEK' ? 'stacja_bek' : 'stacja_nz',
+    offer_type: group === 'BEK' ? 'stacja_bek' : group === 'ZKSN' ? 'zksn' : 'stacja_nz',
     post_temat: nextPostTemat,
     budynek: freshBuildings[0],
     budynki: freshBuildings,
@@ -202,13 +212,18 @@ export function instantiateStationFromFavorite(
   const savedName = String(favorite.station?.post_temat || '').trim();
   const isGenericTemplateName =
     !savedName ||
-    /^(POST\s+NZ-\d+|STACJA\s+BEK-\d+|Stacja\s+\d+)$/i.test(savedName);
+    /^(POST\s+NZ-\d+|STACJA\s+BEK-\d+|ZKSN-\d+|Stacja\s+\d+)$/i.test(savedName);
 
   let nextPostTemat: string;
   if (options?.postTematOverride !== undefined) {
     nextPostTemat = options.postTematOverride;
   } else if (isGenericTemplateName) {
-    nextPostTemat = favorite.stationType === 'BEK' ? `STACJA BEK-${index + 1}` : `POST NZ-${index + 1}`;
+    nextPostTemat =
+      favorite.stationType === 'BEK'
+        ? `STACJA BEK-${index + 1}`
+        : favorite.stationType === 'ZKSN'
+        ? `ZKSN-${index + 1}`
+        : `POST NZ-${index + 1}`;
   } else {
     const existingSet = new Set(
       (options?.existingPostTemats || []).map((n) => n.trim().toLowerCase()).filter(Boolean)
@@ -287,9 +302,10 @@ export function enforceSingleDefaultPerGroup(
 }
 
 export function sortFavoritesList(favorites: StationFavorite[]): StationFavorite[] {
+  const rank: Record<FavoriteStationType, number> = { NZ: 0, BEK: 1, ZKSN: 2 };
   return [...favorites].sort((a, b) => {
     if (a.stationType !== b.stationType) {
-      return a.stationType === 'NZ' ? -1 : 1;
+      return (rank[a.stationType] ?? 9) - (rank[b.stationType] ?? 9);
     }
     if (a.isDefault !== b.isDefault) {
       return a.isDefault ? -1 : 1;

@@ -205,7 +205,7 @@ export default function OffersSidebar({
                 <>
                   <div className="my-1 border-t border-slate-100" />
                   <div className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                    Z ulubionych (NZ / BEK)
+                    Z ulubionych (NZ / BEK / ZKSN)
                   </div>
                   <div className="max-h-48 overflow-y-auto">
                     {favorites.map((fav) => (
@@ -215,7 +215,11 @@ export default function OffersSidebar({
                         onClick={() => {
                           setNewMenuOpen(false);
                           onCreateOffer(
-                            fav.stationType === 'BEK' ? 'stacja_bek' : 'stacja_nz',
+                            fav.stationType === 'ZKSN'
+                              ? 'zksn'
+                              : fav.stationType === 'BEK'
+                              ? 'stacja_bek'
+                              : 'stacja_nz',
                             undefined,
                             fav.id
                           );
@@ -417,7 +421,7 @@ export default function OffersSidebar({
         >
           <span className="inline-flex items-center gap-2">
             <Star className="h-3.5 w-3.5 text-[#004a99]" />
-            <span>Ulubione stacje NZ / BEK</span>
+            <span>Ulubione (NZ / BEK / ZKSN)</span>
           </span>
           <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 tabular-nums">
             {favorites.length}

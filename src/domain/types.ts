@@ -487,7 +487,7 @@ export interface AuthorizerRecord {
   updatedAt?: string;
 }
 
-export type FavoriteStationType = 'NZ' | 'BEK';
+export type FavoriteStationType = 'NZ' | 'BEK' | 'ZKSN';
 
 export interface StationFavorite {
   id: string;
