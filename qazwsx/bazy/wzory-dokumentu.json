@@ -239,8 +239,14 @@
             "tekst": "Podkładki antywibracyjne pod transformator (1 kpl.)"
           },
           {
-            "id": "ext-legacy-3",
-            "tekst": "Szafa telemechaniki, sensory prądowe i napięciowe"
+            "id": "auto-tele-ext-1",
+            "tekst": "Szafa telemechaniki.",
+            "autoSource": "telemechanika"
+          },
+          {
+            "id": "auto-tele-ext-2",
+            "tekst": "Edycja kanału i testy telemechaniki.",
+            "autoSource": "telemechanika"
           },
           {
             "id": "ext-legacy-4",
@@ -254,7 +260,8 @@
         "selected": [
           "Dostawa stacji na plac budowy",
           "Podkładki antywibracyjne pod transformator (1 kpl.)",
-          "Szafa telemechaniki, sensory prądowe i napięciowe",
+          "Szafa telemechaniki.",
+          "Edycja kanału i testy telemechaniki.",
           "Uzgadniacz faz do rozdzielnicy SN",
           "Przepusty systemowe i wkłady uszczelniające"
         ],
@@ -631,12 +638,14 @@
             "tekst": "Dostawa stacji na plac budowy"
           },
           {
-            "id": "ext-legacy-2",
-            "tekst": "Szafa telemechaniki, sensory prądowe i napięciowe"
+            "id": "auto-tele-ext-1",
+            "tekst": "Szafa telemechaniki.",
+            "autoSource": "telemechanika"
           },
           {
-            "id": "ext-legacy-3",
-            "tekst": "Edycja kanału i testy telemechaniki"
+            "id": "auto-tele-ext-2",
+            "tekst": "Edycja kanału i testy telemechaniki.",
+            "autoSource": "telemechanika"
           },
           {
             "id": "ext-legacy-custom",
@@ -645,8 +654,8 @@
         ],
         "selected": [
           "Dostawa stacji na plac budowy",
-          "Szafa telemechaniki, sensory prądowe i napięciowe",
-          "Edycja kanału i testy telemechaniki",
+          "Szafa telemechaniki.",
+          "Edycja kanału i testy telemechaniki.",
           "Zewnętrzny maszt antenowy składany, maszt uziemiający."
         ],
         "custom": ""
@@ -1021,8 +1030,14 @@
             "tekst": "Podkładki antywibracyjne pod transformator (1 kpl.)"
           },
           {
-            "id": "ext-legacy-3",
-            "tekst": "Szafa telemechaniki, sensory prądowe i napięciowe"
+            "id": "auto-tele-ext-1",
+            "tekst": "Szafa telemechaniki.",
+            "autoSource": "telemechanika"
+          },
+          {
+            "id": "auto-tele-ext-2",
+            "tekst": "Edycja kanału i testy telemechaniki.",
+            "autoSource": "telemechanika"
           },
           {
             "id": "ext-legacy-4",
@@ -1036,7 +1051,8 @@
         "selected": [
           "Dostawa stacji na plac budowy",
           "Podkładki antywibracyjne pod transformator (1 kpl.)",
-          "Szafa telemechaniki, sensory prądowe i napięciowe",
+          "Szafa telemechaniki.",
+          "Edycja kanału i testy telemechaniki.",
           "Uzgadniacz faz do rozdzielnicy SN",
           "Przepusty systemowe i wkłady uszczelniające"
         ],

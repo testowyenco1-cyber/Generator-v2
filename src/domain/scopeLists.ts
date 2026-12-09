@@ -23,6 +23,7 @@ export function getScopeSectionItems(
     return section.items.map((item, idx) => ({
       id: item?.id ? String(item.id) : makeScopeId(idPrefix, idx),
       tekst: String(item?.tekst ?? ''),
+      ...(item?.autoSource === 'telemechanika' ? { autoSource: 'telemechanika' as const } : {}),
     }));
   }
 
@@ -92,6 +93,7 @@ export function withScopeItems(items: ScopeListItem[]): ChecklistSection {
   const normalized = items.map((item, idx) => ({
     id: item.id || makeScopeId('scope', idx),
     tekst: String(item.tekst ?? ''),
+    ...(item.autoSource === 'telemechanika' ? { autoSource: 'telemechanika' as const } : {}),
   }));
   return {
     items: normalized,
@@ -118,7 +120,11 @@ export function updateScopeItemText(
 ): ChecklistSection {
   const current = getScopeSectionItems(section, idPrefix);
   return withScopeItems(
-    current.map((item) => (item.id === itemId ? { ...item, tekst } : item))
+    current.map((item) => {
+      if (item.id !== itemId) return item;
+      if (item.tekst === tekst) return item;
+      return { id: item.id, tekst };
+    })
   );
 }
 

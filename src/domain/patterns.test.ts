@@ -218,3 +218,36 @@ test('patterns independently store authorizer/preparer visibility, defaults, and
   assert.equal(authBlk.authorization.preparerPerson, 'Janina Nowak');
 });
 
+test('normalizePatternsStore upgrades legacy untagged telemechanics scope defaults into autoSource items', () => {
+  const legacyStore = normalizePatternsStore({
+    NZ: {
+      stationType: 'NZ',
+      stationDefaults: {
+        telemechanika: {
+          wlaczone: true,
+          wariant: 'Szafa telemechaniki - ze sterownikiem',
+          sterownik: 'Szafa telemechaniki - ze sterownikiem',
+          sensory: '',
+        },
+        dodatkowe_elementy: {
+          items: [
+            { id: 'ext-1', tekst: 'Dostawa stacji na plac budowy' },
+            { id: 'ext-2', tekst: 'Szafa telemechaniki, sensory prądowe i napięciowe' },
+          ],
+          selected: [],
+          custom: '',
+        },
+      },
+    },
+  });
+
+  const texts = (legacyStore.NZ.stationDefaults.dodatkowe_elementy.items || []).map((i) => i.tekst);
+  assert.deepEqual(texts, [
+    'Dostawa stacji na plac budowy',
+    'Szafa telemechaniki.',
+    'Edycja kanału i testy telemechaniki.',
+  ]);
+  assert.equal(legacyStore.NZ.stationDefaults.dodatkowe_elementy.items?.[1]?.autoSource, 'telemechanika');
+  assert.equal(legacyStore.NZ.stationDefaults.dodatkowe_elementy.items?.[2]?.autoSource, 'telemechanika');
+});
+

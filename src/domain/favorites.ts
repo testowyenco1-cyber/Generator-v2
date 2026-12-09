@@ -165,14 +165,16 @@ export function deepCloneStationWithFreshIds(
 
   const freshExtras = withScopeItems(
     getScopeSectionItems(normalized.dodatkowe_elementy, 'ext').map((it, itIdx) => ({
-      id: makeId(`ext-${itIdx + 1}`),
+      id: it.autoSource === 'telemechanika' ? makeId(`auto-tele-ext-${itIdx + 1}`) : makeId(`ext-${itIdx + 1}`),
       tekst: it.tekst,
+      ...(it.autoSource ? { autoSource: it.autoSource } : {}),
     }))
   );
   const freshExclusions = withScopeItems(
     getScopeSectionItems(normalized.dostawa_nie_obejmuje, 'exc').map((it, itIdx) => ({
-      id: makeId(`exc-${itIdx + 1}`),
+      id: it.autoSource === 'telemechanika' ? makeId(`auto-tele-exc-${itIdx + 1}`) : makeId(`exc-${itIdx + 1}`),
       tekst: it.tekst,
+      ...(it.autoSource ? { autoSource: it.autoSource } : {}),
     }))
   );
 

@@ -25,6 +25,7 @@ import {
   summarizeFavoriteStation,
 } from '../domain/favorites';
 import { computeBruttoStringFromNetto } from '../domain/pricing';
+import { updateStationTelemechanics } from '../domain/telemechanics';
 import {
   FavoriteStationType,
   StationFavorite,
@@ -761,10 +762,13 @@ export default function FavoritesModal({
                         type="checkbox"
                         checked={editStationDraft.pomin_telemechanike}
                         onChange={(e) =>
-                          setEditStationDraft({
-                            ...editStationDraft,
-                            pomin_telemechanike: e.target.checked,
-                          })
+                          setEditStationDraft(
+                            updateStationTelemechanics(
+                              editStationDraft,
+                              { ...editStationDraft.telemechanika, wlaczone: !e.target.checked },
+                              e.target.checked
+                            )
+                          )
                         }
                       />
                       <span>Pomiń telemechanikę</span>

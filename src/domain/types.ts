@@ -116,6 +116,7 @@ export interface CableConnectionsSpec {
 export interface ScopeListItem {
   id: string;
   tekst: string;
+  autoSource?: 'telemechanika';
 }
 
 export interface ChecklistSection {

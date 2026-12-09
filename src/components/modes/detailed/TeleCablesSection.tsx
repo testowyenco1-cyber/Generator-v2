@@ -35,6 +35,7 @@ import {
   formatTelemechanicsDocumentText,
   resolveTelemechanicsVariant,
   TELEMECHANICS_VARIANTS,
+  updateStationTelemechanics,
 } from '../../../domain/telemechanics';
 import EditableSelect from '../../common/EditableSelect';
 
@@ -549,11 +550,13 @@ export default function TeleCablesSection({
                 type="checkbox"
                 checked={!station.pomin_telemechanike && tele.wlaczone}
                 onChange={(e) =>
-                  onChangeStation({
-                    ...station,
-                    pomin_telemechanike: !e.target.checked,
-                    telemechanika: { ...tele, wlaczone: e.target.checked },
-                  })
+                  onChangeStation(
+                    updateStationTelemechanics(
+                      station,
+                      { ...tele, wlaczone: e.target.checked },
+                      !e.target.checked
+                    )
+                  )
                 }
                 className="h-4 w-4 rounded border-slate-300 text-[#004a99]"
               />
@@ -585,10 +588,13 @@ export default function TeleCablesSection({
                         name={`tele-variant-${station.id}`}
                         checked={selected}
                         onChange={() =>
-                          onChangeStation({
-                            ...station,
-                            telemechanika: applyTelemechanicsVariant(tele, variant),
-                          })
+                          onChangeStation(
+                            updateStationTelemechanics(
+                              station,
+                              applyTelemechanicsVariant(tele, variant),
+                              false
+                            )
+                          )
                         }
                         className="h-4 w-4 shrink-0 text-[#004a99]"
                       />
@@ -615,15 +621,18 @@ export default function TeleCablesSection({
                   value={tele.sterownik}
                   placeholder="np. Szafa telemechaniki - ze sterownikiem ... (wpisz treść do dokumentu)"
                   onChange={(e) =>
-                    onChangeStation({
-                      ...station,
-                      telemechanika: {
-                        ...tele,
-                        wlaczone: true,
-                        wariant: 'Własny opis',
-                        sterownik: e.target.value,
-                      },
-                    })
+                    onChangeStation(
+                      updateStationTelemechanics(
+                        station,
+                        {
+                          ...tele,
+                          wlaczone: true,
+                          wariant: 'Własny opis',
+                          sterownik: e.target.value,
+                        },
+                        false
+                      )
+                    )
                   }
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#004a99] focus:outline-none"
                 />

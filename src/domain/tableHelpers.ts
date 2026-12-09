@@ -10,6 +10,7 @@ import {
   StationItem,
 } from './types';
 import { getScopeSectionItems, withScopeItems } from './scopeLists';
+import { isAutoTelemechanicsScopeItem } from './telemechanics';
 
 export interface BuildingTypeOption {
   value: string;
@@ -123,7 +124,7 @@ export function splitScopeCustomAndStandard(
 
   for (const item of allItems) {
     const trimmed = item.tekst.trim();
-    if (trimmed !== '' && dictSet.has(trimmed)) {
+    if (isAutoTelemechanicsScopeItem(item) || (trimmed !== '' && dictSet.has(trimmed))) {
       standardItems.push(item);
     } else {
       customItems.push(item);

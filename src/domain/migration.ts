@@ -515,12 +515,22 @@ export function createDefaultStation(
           inne: 'Układ oświetlenia LED, uziemienia główne i dodatkowe szafy telemechaniki',
         },
         dodatkowe_elementy: {
+          items: [
+            { id: makeId('ext'), tekst: 'Dostawa stacji na plac budowy' },
+            { id: 'auto-tele-ext-1', tekst: 'Szafa telemechaniki.', autoSource: 'telemechanika' },
+            { id: 'auto-tele-ext-2', tekst: 'Edycja kanału i testy telemechaniki.', autoSource: 'telemechanika' },
+            {
+              id: makeId('ext'),
+              tekst: 'Zewnętrzny maszt antenowy składany, maszt uziemiający.',
+            },
+          ],
           selected: [
             'Dostawa stacji na plac budowy',
-            'Szafa telemechaniki, sensory prądowe i napięciowe',
-            'Edycja kanału i testy telemechaniki',
+            'Szafa telemechaniki.',
+            'Edycja kanału i testy telemechaniki.',
+            'Zewnętrzny maszt antenowy składany, maszt uziemiający.',
           ],
-          custom: 'Zewnętrzny maszt antenowy składany, maszt uziemiający.',
+          custom: '',
         },
         dostawa_nie_obejmuje: {
           selected: [
@@ -669,10 +679,19 @@ export function createDefaultStation(
         inne: 'Zasilanie potrzeb własnych stacji\nMaszt + antena zewnętrzna',
       },
       dodatkowe_elementy: {
+        items: [
+          { id: makeId('ext'), tekst: 'Dostawa stacji na plac budowy' },
+          { id: makeId('ext'), tekst: 'Podkładki antywibracyjne pod transformator (1 kpl.)' },
+          { id: 'auto-tele-ext-1', tekst: 'Szafa telemechaniki.', autoSource: 'telemechanika' },
+          { id: 'auto-tele-ext-2', tekst: 'Edycja kanału i testy telemechaniki.', autoSource: 'telemechanika' },
+          { id: makeId('ext'), tekst: 'Uzgadniacz faz do rozdzielnicy SN' },
+          { id: makeId('ext'), tekst: 'Przepusty systemowe i wkłady uszczelniające' },
+        ],
         selected: [
           'Dostawa stacji na plac budowy',
           'Podkładki antywibracyjne pod transformator (1 kpl.)',
-          'Szafa telemechaniki, sensory prądowe i napięciowe',
+          'Szafa telemechaniki.',
+          'Edycja kanału i testy telemechaniki.',
           'Uzgadniacz faz do rozdzielnicy SN',
           'Przepusty systemowe i wkłady uszczelniające',
         ],

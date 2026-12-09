@@ -56,7 +56,12 @@ import {
   applyTelemechanicsVariant,
   DEFAULT_TELEMECHANICS_VARIANT,
   formatTelemechanicsDocumentText,
+  resolveTelemechanicsScopeRule,
   resolveTelemechanicsVariant,
+  TELEMECHANICS_SCOPE_TEXT_CABINET,
+  TELEMECHANICS_SCOPE_TEXT_CHANNEL_TESTS,
+  TELEMECHANICS_SCOPE_TEXT_RESERVE,
+  updateStationTelemechanics,
 } from './telemechanics';
 import {
   getDefaultTemplateKeyForType,
@@ -1658,5 +1663,235 @@ test('BEK and NZ building headings format dimensions in integer centimeters insi
     compOffer.documentState.blocks.find((b) => b.kind === 'station_banner')?.title,
     'OPIS TECHNICZNY DLA POZYCJI 1: KOMPONENTY (ZESTAW KOMPONENTÓW 1)'
   );
+});
+
+test('dynamic telemechanics variants manage DOSTAWA OBEJMUJE and DOSTAWA NIE OBEJMUJE without duplicating or losing manual items', async () => {
+  const getTexts = (offer: ReturnType<typeof createDefaultUnifiedOffer>) => {
+    const blocks = generateDocumentBlocksFromOffer(offer);
+    const extras = blocks.find((b) => b.sourceKey?.endsWith(':extras:list'))?.items?.map((i) => i.text) || [];
+    const excls = blocks.find((b) => b.sourceKey?.endsWith(':exclusions:list'))?.items?.map((i) => i.text) || [];
+    return { extras, excls };
+  };
+
+  // Start from fresh NZ offer -> default Variant I (ze sterownikiem)
+  let offer = syncDocumentWithOffer(createDefaultUnifiedOffer('stacja_nz', 'L. Dz. 980/12/26')).offer;
+  // Clear non-tele defaults and keep explicit manual points in both sections to isolate verification
+  offer.stations[0].dodatkowe_elementy = {
+    items: [
+      { id: 'manual-ext-1', tekst: 'Dostawa stacji na plac budowy' },
+      { id: 'auto-tele-ext-1', tekst: TELEMECHANICS_SCOPE_TEXT_CABINET, autoSource: 'telemechanika' },
+      { id: 'auto-tele-ext-2', tekst: TELEMECHANICS_SCOPE_TEXT_CHANNEL_TESTS, autoSource: 'telemechanika' },
+      { id: 'manual-ext-2', tekst: 'Ręczny punkt zamawiającego A' },
+    ],
+    selected: [],
+    custom: '',
+  };
+  offer.stations[0].dostawa_nie_obejmuje = {
+    items: [
+      { id: 'manual-exc-1', tekst: 'Dostawy i montażu transformatora' },
+    ],
+    selected: [],
+    custom: '',
+  };
+
+  // Scenario 1: Szafa ze sterownikiem -> both in DOSTAWA OBEJMUJE, none in NIE OBEJMUJE
+  assert.deepEqual(resolveTelemechanicsScopeRule(offer.stations[0]), {
+    active: true,
+    included: [TELEMECHANICS_SCOPE_TEXT_CABINET, TELEMECHANICS_SCOPE_TEXT_CHANNEL_TESTS],
+    notIncluded: [],
+  });
+  assert.deepEqual(getTexts(offer), {
+    extras: [
+      'Dostawa stacji na plac budowy',
+      TELEMECHANICS_SCOPE_TEXT_CABINET,
+      TELEMECHANICS_SCOPE_TEXT_CHANNEL_TESTS,
+      'Ręczny punkt zamawiającego A',
+    ],
+    excls: ['Dostawy i montażu transformatora'],
+  });
+
+  // Scenario 2: BTC and RTU behave identically to Szafa ze sterownikiem
+  for (const variant of [
+    'Szafa telemechaniki - ze sterownikiem BTC',
+    'Szafa telemechaniki - ze sterownikiem RTU',
+  ] as const) {
+    offer.stations[0] = updateStationTelemechanics(
+      offer.stations[0],
+      applyTelemechanicsVariant(offer.stations[0].telemechanika, variant),
+      false
+    );
+    offer = syncDocumentWithOffer(offer).offer;
+    assert.deepEqual(getTexts(offer), {
+      extras: [
+        'Dostawa stacji na plac budowy',
+        TELEMECHANICS_SCOPE_TEXT_CABINET,
+        TELEMECHANICS_SCOPE_TEXT_CHANNEL_TESTS,
+        'Ręczny punkt zamawiającego A',
+      ],
+      excls: ['Dostawy i montażu transformatora'],
+    });
+  }
+
+  // Scenario 3: Szafa bez sterownika -> cabinet included, channel+tests NOT included
+  offer.stations[0] = updateStationTelemechanics(
+    offer.stations[0],
+    applyTelemechanicsVariant(offer.stations[0].telemechanika, 'Szafa telemechaniki - bez sterownika'),
+    false
+  );
+  offer = syncDocumentWithOffer(offer).offer;
+  assert.deepEqual(getTexts(offer), {
+    extras: [
+      'Dostawa stacji na plac budowy',
+      TELEMECHANICS_SCOPE_TEXT_CABINET,
+      'Ręczny punkt zamawiającego A',
+    ],
+    excls: [
+      'Dostawy i montażu transformatora',
+      TELEMECHANICS_SCOPE_TEXT_CHANNEL_TESTS,
+    ],
+  });
+
+  // Scenario 4: Rezerwa miejsca -> empty in DOSTAWA OBEJMUJE, reserve + channel tests in NIE OBEJMUJE
+  offer.stations[0] = updateStationTelemechanics(
+    offer.stations[0],
+    applyTelemechanicsVariant(offer.stations[0].telemechanika, 'Szafa telemechaniki - Rezerwa miejsca'),
+    false
+  );
+  offer = syncDocumentWithOffer(offer).offer;
+  assert.deepEqual(getTexts(offer), {
+    extras: [
+      'Dostawa stacji na plac budowy',
+      'Ręczny punkt zamawiającego A',
+    ],
+    excls: [
+      'Dostawy i montażu transformatora',
+      TELEMECHANICS_SCOPE_TEXT_RESERVE,
+      TELEMECHANICS_SCOPE_TEXT_CHANNEL_TESTS,
+    ],
+  });
+
+  // Scenario 5: Brak telemechaniki -> no auto points anywhere, manual points intact
+  offer.stations[0] = updateStationTelemechanics(
+    offer.stations[0],
+    { ...offer.stations[0].telemechanika, wlaczone: false },
+    true
+  );
+  offer = syncDocumentWithOffer(offer).offer;
+  assert.deepEqual(getTexts(offer), {
+    extras: [
+      'Dostawa stacji na plac budowy',
+      'Ręczny punkt zamawiającego A',
+    ],
+    excls: ['Dostawy i montażu transformatora'],
+  });
+  assert.equal(
+    offer.documentState.blocks.some((b) => b.sourceKey?.includes(':tele:')),
+    false
+  );
+
+  // Rapid repeated switching back and forth must never create duplicates or leave stale points
+  const cycleOrder = [
+    'Szafa telemechaniki - ze sterownikiem RTU',
+    'Szafa telemechaniki - Rezerwa miejsca',
+    'Szafa telemechaniki - bez sterownika',
+    'Szafa telemechaniki - ze sterownikiem BTC',
+    'Szafa telemechaniki - bez sterownika',
+    'Szafa telemechaniki - Rezerwa miejsca',
+    'Szafa telemechaniki - ze sterownikiem',
+  ] as const;
+
+  for (const variant of cycleOrder) {
+    offer.stations[0] = updateStationTelemechanics(
+      offer.stations[0],
+      applyTelemechanicsVariant(offer.stations[0].telemechanika, variant),
+      false
+    );
+    offer = syncDocumentWithOffer(offer).offer;
+  }
+  assert.deepEqual(getTexts(offer), {
+    extras: [
+      'Dostawa stacji na plac budowy',
+      'Ręczny punkt zamawiającego A',
+      TELEMECHANICS_SCOPE_TEXT_CABINET,
+      TELEMECHANICS_SCOPE_TEXT_CHANNEL_TESTS,
+    ],
+    excls: ['Dostawy i montażu transformatora'],
+  });
+
+  // Legacy offer upgrade when switching telemechanics replaces old legacy seed strings without leaving duplicates
+  const legacyOffer = migrateLegacyOffer({
+    id: 'legacy-tele-1',
+    offer_type: 'stacja_bek',
+    numer_oferty: 'L. Dz. 981/12/26',
+    telemechanika: { wlaczone: true, wariant: 'Szafa telemechaniki - ze sterownikiem', sterownik: 'Szafa telemechaniki - ze sterownikiem', sensory: '' },
+    dodatkowe_elementy: {
+      selected: [
+        'Dostawa stacji na plac budowy',
+        'Szafa telemechaniki, sensory prądowe i napięciowe',
+        'Edycja kanału i testy telemechaniki',
+      ],
+      custom: 'Zewnętrzny maszt antenowy',
+    },
+    dostawa_nie_obejmuje: { selected: ['Wykonania otoku uziemiającego'], custom: '' },
+  });
+  legacyOffer.stations[0] = updateStationTelemechanics(
+    legacyOffer.stations[0],
+    applyTelemechanicsVariant(legacyOffer.stations[0].telemechanika, 'Szafa telemechaniki - Rezerwa miejsca'),
+    false
+  );
+  const syncedLegacy = syncDocumentWithOffer(legacyOffer).offer;
+  assert.deepEqual(getTexts(syncedLegacy), {
+    extras: ['Dostawa stacji na plac budowy', 'Zewnętrzny maszt antenowy'],
+    excls: [
+      'Wykonania otoku uziemiającego',
+      TELEMECHANICS_SCOPE_TEXT_RESERVE,
+      TELEMECHANICS_SCOPE_TEXT_CHANNEL_TESTS,
+    ],
+  });
+
+  // If user manually edits text of an auto item in Detailed Mode, it becomes a manual item and stays preserved across variant switches
+  const editedTargetId = getScopeSectionItems(syncedLegacy.stations[0].dostawa_nie_obejmuje).find(
+    (i) => i.tekst === TELEMECHANICS_SCOPE_TEXT_RESERVE
+  )?.id;
+  assert.ok(editedTargetId);
+  syncedLegacy.stations[0].dostawa_nie_obejmuje = updateScopeItemText(
+    syncedLegacy.stations[0].dostawa_nie_obejmuje,
+    editedTargetId,
+    'Własna uwaga użytkownika dot. rezerwy'
+  );
+  syncedLegacy.stations[0] = updateStationTelemechanics(
+    syncedLegacy.stations[0],
+    { ...syncedLegacy.stations[0].telemechanika, wlaczone: false },
+    true
+  );
+  assert.deepEqual(getTexts(syncDocumentWithOffer(syncedLegacy).offer).excls, [
+    'Wykonania otoku uziemiającego',
+    'Własna uwaga użytkownika dot. rezerwy',
+  ]);
+  // Re-enabling Rezerwa after manual edit must assign fresh non-colliding IDs to newly generated auto items
+  syncedLegacy.stations[0] = updateStationTelemechanics(
+    syncedLegacy.stations[0],
+    applyTelemechanicsVariant(syncedLegacy.stations[0].telemechanika, 'Szafa telemechaniki - Rezerwa miejsca'),
+    false
+  );
+  const reenabledExclItems = getScopeSectionItems(syncedLegacy.stations[0].dostawa_nie_obejmuje);
+  const exclIds = reenabledExclItems.map((i) => i.id);
+  assert.equal(new Set(exclIds).size, exclIds.length);
+  assert.deepEqual(
+    reenabledExclItems.map((i) => i.tekst),
+    [
+      'Wykonania otoku uziemiającego',
+      'Własna uwaga użytkownika dot. rezerwy',
+      TELEMECHANICS_SCOPE_TEXT_RESERVE,
+      TELEMECHANICS_SCOPE_TEXT_CHANNEL_TESTS,
+    ]
+  );
+
+  // Persistence roundtrip + DOCX & PDF generation
+  const reopened = migrateLegacyOffer(JSON.parse(JSON.stringify(offer)));
+  assert.deepEqual(getTexts(reopened), getTexts(offer));
+  assert.ok(buildDocxDocument(syncDocumentWithOffer(reopened).offer));
+  const pdf = await buildOfferPdf(syncDocumentWithOffer(reopened).offer);
+  assert.ok(pdf.pageCount >= 1);
 });
 

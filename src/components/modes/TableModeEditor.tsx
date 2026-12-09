@@ -57,6 +57,7 @@ import {
   TELEMECHANICS_TABLE_LABELS,
   TELEMECHANICS_VARIANTS,
   TelemechanicsVariant,
+  updateStationTelemechanics,
 } from '../../domain/telemechanics';
 import {
   countTotalBuildingUnits,
@@ -1111,20 +1112,20 @@ export default function TableModeEditor({
                                 const val = e.target.value;
                                 updateStation(st.id, (prev) => {
                                   if (val === 'NIE') {
-                                    return {
-                                      ...prev,
-                                      pomin_telemechanike: true,
-                                      telemechanika: { ...prev.telemechanika, wlaczone: false },
-                                    };
+                                    return updateStationTelemechanics(
+                                      prev,
+                                      { ...prev.telemechanika, wlaczone: false },
+                                      true
+                                    );
                                   }
-                                  return {
-                                    ...prev,
-                                    pomin_telemechanike: false,
-                                    telemechanika: applyTelemechanicsVariant(
+                                  return updateStationTelemechanics(
+                                    prev,
+                                    applyTelemechanicsVariant(
                                       prev.telemechanika,
                                       val as TelemechanicsVariant
                                     ),
-                                  };
+                                    false
+                                  );
                                 });
                               }}
                               className={`w-full rounded-md border px-2 py-1 text-xs focus:border-[#004a99] focus:outline-none ${
@@ -1149,16 +1150,18 @@ export default function TableModeEditor({
                                   value={st.telemechanika.sterownik}
                                   placeholder="Wpisz opis..."
                                   onChange={(e) =>
-                                    updateStation(st.id, (prev) => ({
-                                      ...prev,
-                                      pomin_telemechanike: false,
-                                      telemechanika: {
-                                        ...prev.telemechanika,
-                                        wlaczone: true,
-                                        wariant: 'Własny opis',
-                                        sterownik: e.target.value,
-                                      },
-                                    }))
+                                    updateStation(st.id, (prev) =>
+                                      updateStationTelemechanics(
+                                        prev,
+                                        {
+                                          ...prev.telemechanika,
+                                          wlaczone: true,
+                                          wariant: 'Własny opis',
+                                          sterownik: e.target.value,
+                                        },
+                                        false
+                                      )
+                                    )
                                   }
                                   className="w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#004a99] focus:outline-none"
                                 />

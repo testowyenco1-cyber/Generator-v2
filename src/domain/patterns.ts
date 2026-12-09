@@ -27,6 +27,12 @@ import {
   isZksnType,
   resolveDefaultPatternKeyForObjectType,
 } from './objectTypes';
+import { getScopeSectionItems } from './scopeLists';
+import {
+  isAutoTelemechanicsScopeItem,
+  isLegacyAutoTelemechanicsText,
+  syncStationTelemechanicsScope,
+} from './telemechanics';
 
 export const DEFAULT_STATION_SECTION_ORDER: StationSectionOrderKey[] = [
   'building',
@@ -386,13 +392,24 @@ export function normalizeStationPatternRecord(
   // Strip nested documentConfig inside stationDefaults so pattern stores it in one canonical place
   delete normalizedStation.documentConfig;
 
+  const currentExtras = getScopeSectionItems(normalizedStation.dodatkowe_elementy, 'ext');
+  const currentExcls = getScopeSectionItems(normalizedStation.dostawa_nie_obejmuje, 'exc');
+  const hasAutoTags =
+    currentExtras.some((it) => isAutoTelemechanicsScopeItem(it)) ||
+    currentExcls.some((it) => isAutoTelemechanicsScopeItem(it));
+  const hasLegacyTeleDefaults = currentExtras.some((it) => isLegacyAutoTelemechanicsText(it.tekst));
+  const syncedStation =
+    !hasAutoTags && hasLegacyTeleDefaults
+      ? syncStationTelemechanicsScope(normalizedStation)
+      : normalizedStation;
+
   const od = raw.offerDefaults && typeof raw.offerDefaults === 'object' ? raw.offerDefaults : {};
   const strOr = (val: unknown, fallback: string) =>
     typeof val === 'string' ? val : val !== undefined && val !== null ? String(val) : fallback;
 
   return {
     stationType,
-    stationDefaults: normalizedStation,
+    stationDefaults: syncedStation,
     offerDefaults: {
       tytul_oferty: strOr(od.tytul_oferty, factory.offerDefaults.tytul_oferty),
       dot_tekst: strOr(od.dot_tekst, factory.offerDefaults.dot_tekst),

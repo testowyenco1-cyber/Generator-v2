@@ -71,12 +71,20 @@ export const INITIAL_SAMPLE_OFFERS = [
       inne: 'Zasilanie potrzeb własnych stacji\nMaszt + antena zewnętrzna',
     },
     dodatkowe_elementy: {
+      items: [
+        { id: 'ext-seed-1', tekst: 'Dostawa stacji na plac budowy' },
+        { id: 'ext-seed-2', tekst: 'Podkładki antywibracyjne pod transformator (1 kpl.)' },
+        { id: 'auto-tele-ext-1', tekst: 'Szafa telemechaniki.', autoSource: 'telemechanika' },
+        { id: 'auto-tele-ext-2', tekst: 'Edycja kanału i testy telemechaniki.', autoSource: 'telemechanika' },
+        { id: 'ext-seed-3', tekst: 'Uzgadniacz faz do rozdzielnicy SN' },
+        { id: 'ext-seed-4', tekst: 'Przepusty systemowe i wkłady uszczelniające' },
+      ],
       selected: [
         'Dostawa stacji na plac budowy',
         'Podkładki antywibracyjne pod transformator (1 kpl.)',
-        'Szafa telemechaniki, sensory prądowe i napięciowe',
-        'Edycja kanału i testy telemechaniki',
-        'Ugadniacz faz do rozdzielnicy SN',
+        'Szafa telemechaniki.',
+        'Edycja kanału i testy telemechaniki.',
+        'Uzgadniacz faz do rozdzielnicy SN',
         'Przepusty systemowe i wkłady uszczelniające',
       ],
       custom: '',

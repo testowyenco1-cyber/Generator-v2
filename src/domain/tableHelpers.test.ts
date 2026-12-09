@@ -82,3 +82,20 @@ test('splitScopeCustomAndStandard separates standard dictionary items from custo
   assert.equal(afterSplit.customItems[0].tekst, 'Zmodyfikowany komin');
   assert.equal(removed.items?.length, 3);
 });
+
+test('splitScopeCustomAndStandard keeps auto-managed telemechanics items out of customItems', () => {
+  const section = {
+    items: [
+      { id: 'auto-tele-ext-1', tekst: 'Szafa telemechaniki.', autoSource: 'telemechanika' as const },
+      { id: 'auto-tele-ext-2', tekst: 'Edycja kanału i testy telemechaniki.', autoSource: 'telemechanika' as const },
+      { id: 'ext-user-1', tekst: 'Niestandardowy element ręczny' },
+    ],
+    selected: [],
+    custom: '',
+  };
+
+  const split = splitScopeCustomAndStandard(section, [], 'ext');
+  assert.equal(split.standardCount, 2);
+  assert.equal(split.customItems.length, 1);
+  assert.equal(split.customItems[0].tekst, 'Niestandardowy element ręczny');
+});

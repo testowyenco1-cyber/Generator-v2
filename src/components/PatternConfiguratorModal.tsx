@@ -31,6 +31,7 @@ import {
   validateStationPatternRecord,
 } from '../domain/patterns';
 import { computeBruttoStringFromNetto } from '../domain/pricing';
+import { updateStationTelemechanics } from '../domain/telemechanics';
 import {
   AuthorizerRecord,
   ClosingSectionOrderKey,
@@ -587,10 +588,13 @@ export default function PatternConfiguratorModal({
                           type="checkbox"
                           checked={st.pomin_telemechanike}
                           onChange={(e) =>
-                            updateStationDefaults({
-                              ...st,
-                              pomin_telemechanike: e.target.checked,
-                            })
+                            updateStationDefaults(
+                              updateStationTelemechanics(
+                                st,
+                                { ...st.telemechanika, wlaczone: !e.target.checked },
+                                e.target.checked
+                              )
+                            )
                           }
                         />
                         <span>Domyślnie pomiń telemechanikę</span>

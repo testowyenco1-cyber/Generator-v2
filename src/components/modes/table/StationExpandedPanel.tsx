@@ -50,6 +50,7 @@ import {
   resolveTelemechanicsVariant,
   TELEMECHANICS_VARIANTS,
   TelemechanicsVariant,
+  updateStationTelemechanics,
 } from '../../../domain/telemechanics';
 import { MvPole, MvSwitchgearSpec, StationItem } from '../../../domain/types';
 import EditableSelect from '../../common/EditableSelect';
@@ -821,11 +822,13 @@ export default function StationExpandedPanel({
                     type="checkbox"
                     checked={teleActive}
                     onChange={(e) =>
-                      onChangeStation({
-                        ...station,
-                        pomin_telemechanike: !e.target.checked,
-                        telemechanika: { ...tele, wlaczone: e.target.checked },
-                      })
+                      onChangeStation(
+                        updateStationTelemechanics(
+                          station,
+                          { ...tele, wlaczone: e.target.checked },
+                          !e.target.checked
+                        )
+                      )
                     }
                     className="h-3.5 w-3.5 rounded border-slate-300 text-[#004a99]"
                   />
@@ -854,14 +857,16 @@ export default function StationExpandedPanel({
                         aria-label={`Wariant telemechaniki w szczegółach ${stationLabel}`}
                         value={currentTeleVariant}
                         onChange={(e) =>
-                          onChangeStation({
-                            ...station,
-                            pomin_telemechanike: false,
-                            telemechanika: applyTelemechanicsVariant(
-                              tele,
-                              e.target.value as TelemechanicsVariant
-                            ),
-                          })
+                          onChangeStation(
+                            updateStationTelemechanics(
+                              station,
+                              applyTelemechanicsVariant(
+                                tele,
+                                e.target.value as TelemechanicsVariant
+                              ),
+                              false
+                            )
+                          )
                         }
                         className="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#004a99] focus:outline-none"
                       >
@@ -888,16 +893,18 @@ export default function StationExpandedPanel({
                           value={tele.sterownik}
                           placeholder="Wpisz własny opis szafy telemechaniki..."
                           onChange={(e) =>
-                            onChangeStation({
-                              ...station,
-                              pomin_telemechanike: false,
-                              telemechanika: {
-                                ...tele,
-                                wlaczone: true,
-                                wariant: 'Własny opis',
-                                sterownik: e.target.value,
-                              },
-                            })
+                            onChangeStation(
+                              updateStationTelemechanics(
+                                station,
+                                {
+                                  ...tele,
+                                  wlaczone: true,
+                                  wariant: 'Własny opis',
+                                  sterownik: e.target.value,
+                                },
+                                false
+                              )
+                            )
                           }
                           className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#004a99] focus:outline-none"
                         />
